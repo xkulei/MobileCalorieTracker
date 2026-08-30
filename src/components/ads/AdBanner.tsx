@@ -53,7 +53,7 @@ export function AdBanner() {
               : statusMessage || "Ads blocked by consent state.";
 
     return (
-      <View style={{ marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: "#eef5ff" }}>
+      <View style={{ marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: colors.primarySoft }}>
         <Text style={{ color: colors.mutedText, fontSize: 12 }}>Ad debug: {reason}</Text>
       </View>
     );

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Link, Redirect, router } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -12,6 +12,8 @@ import { colors, radius } from "@/theme/tokens";
 
 export default function SignUpScreen() {
   const { user, signUp } = useAuth();
+  const emailInputRef = useRef<TextInput>(null);
+  const passwordInputRef = useRef<TextInput>(null);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,7 +47,7 @@ export default function SignUpScreen() {
   };
 
   return (
-    <AppScreen scroll={false}>
+    <AppScreen contentContainerStyle={styles.screenContent}>
       <View style={styles.wrap}>
         <View style={styles.brand}>
           <View style={styles.brandBadge}>
@@ -61,30 +63,38 @@ export default function SignUpScreen() {
             value={displayName}
             onChangeText={setDisplayName}
             placeholder="Your name"
-            placeholderTextColor="#8ea0ba"
+            placeholderTextColor={colors.subtleText}
             autoCapitalize="words"
+            returnKeyType="next"
+            onSubmitEditing={() => emailInputRef.current?.focus()}
             style={styles.input}
           />
 
           <Text style={styles.label}>Email</Text>
           <TextInput
+            ref={emailInputRef}
             value={email}
             onChangeText={setEmail}
             placeholder="you@example.com"
-            placeholderTextColor="#8ea0ba"
+            placeholderTextColor={colors.subtleText}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="next"
+            onSubmitEditing={() => passwordInputRef.current?.focus()}
             style={styles.input}
           />
 
           <Text style={styles.label}>Password</Text>
           <TextInput
+            ref={passwordInputRef}
             value={password}
             onChangeText={setPassword}
             placeholder="At least 6 characters"
-            placeholderTextColor="#8ea0ba"
+            placeholderTextColor={colors.subtleText}
             secureTextEntry
+            returnKeyType="done"
+            onSubmitEditing={() => void onSignUp()}
             style={styles.input}
           />
 
@@ -109,10 +119,12 @@ export default function SignUpScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
+  screenContent: {
+    flexGrow: 1,
     justifyContent: "center",
-    paddingHorizontal: 16,
+    paddingVertical: 24
+  },
+  wrap: {
     gap: 14
   },
   brand: {
@@ -152,7 +164,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 15,
     color: colors.text,
-    backgroundColor: "#f8fbff",
+    backgroundColor: colors.input,
     marginBottom: 4
   },
   switchAuthText: {

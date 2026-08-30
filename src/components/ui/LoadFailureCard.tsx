@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppCard } from "@/components/ui/AppCard";
-import { colors, radius } from "@/theme/tokens";
+import { useThemePreference } from "@/providers/ThemePreferenceProvider";
+import { radius } from "@/theme/tokens";
 
 type LoadFailureCardProps = {
   title: string;
@@ -11,17 +12,19 @@ type LoadFailureCardProps = {
 };
 
 export function LoadFailureCard({ title, message, actionLabel = "Retry", onAction = null }: LoadFailureCardProps) {
+  const { colors } = useThemePreference();
+
   return (
     <AppCard style={styles.card}>
-      <View style={styles.iconWrap}>
-        <MaterialCommunityIcons name="cloud-alert-outline" size={20} color="#b45309" />
+      <View style={[styles.iconWrap, { backgroundColor: colors.warningSoft }]}>
+        <MaterialCommunityIcons name="cloud-alert-outline" size={20} color={colors.warning} />
       </View>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.message}>{message}</Text>
+      <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+      <Text style={[styles.message, { color: colors.mutedText }]}>{message}</Text>
       {onAction ? (
-        <Pressable onPress={onAction} style={styles.actionBtn}>
-          <MaterialCommunityIcons name="refresh" size={15} color="white" />
-          <Text style={styles.actionText}>{actionLabel}</Text>
+        <Pressable onPress={onAction} style={[styles.actionBtn, { backgroundColor: colors.primary }]}>
+          <MaterialCommunityIcons name="refresh" size={15} color={colors.inverseText} />
+          <Text style={[styles.actionText, { color: colors.inverseText }]}>{actionLabel}</Text>
         </Pressable>
       ) : null}
     </AppCard>
@@ -37,20 +40,17 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: "#fef3c7",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 10
   },
   title: {
-    color: colors.text,
     fontSize: 16,
     fontWeight: "800",
     textAlign: "center"
   },
   message: {
     marginTop: 6,
-    color: colors.mutedText,
     textAlign: "center",
     lineHeight: 20,
     maxWidth: 320
@@ -58,7 +58,6 @@ const styles = StyleSheet.create({
   actionBtn: {
     marginTop: 14,
     borderRadius: radius.md,
-    backgroundColor: colors.primary,
     paddingHorizontal: 14,
     paddingVertical: 10,
     flexDirection: "row",
@@ -66,7 +65,6 @@ const styles = StyleSheet.create({
     gap: 6
   },
   actionText: {
-    color: "white",
     fontWeight: "700"
   }
 });

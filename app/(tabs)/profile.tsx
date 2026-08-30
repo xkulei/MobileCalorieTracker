@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
@@ -15,12 +15,20 @@ import { useAdaptiveCalorieRecalculation, useUpsertWeightCheckin } from "@/hooks
 import { useReminderPreferences, useUpdateReminderPreferences } from "@/hooks/useReminders";
 import { formatDateKey } from "@/lib/date";
 import { validateProfileWriteInput } from "@/lib/flowValidation";
+import {
+  cancelScheduledMealNotifications,
+  ensureMealNotificationPermission,
+  getMealNotificationPermissionStatus,
+  type MealNotificationPermissionStatus
+} from "@/lib/mealNotifications";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { AppCard } from "@/components/ui/AppCard";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { AdBanner } from "@/components/ads/AdBanner";
 import { LoadFailureCard } from "@/components/ui/LoadFailureCard";
 import { useAds } from "@/providers/AdsProvider";
-import { colors, radius } from "@/theme/tokens";
+import { useThemePreference } from "@/providers/ThemePreferenceProvider";
+import type { AppColors } from "@/theme/tokens";
 import { useRouter } from "expo-router";
 
 const dietaryIcons: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = {
@@ -38,6 +46,9 @@ const paceDescriptions: Record<string, string> = {
 };
 
 export default function ProfileScreen() {
+  const router = useRouter();
+  const { colors } = useThemePreference();
+  const styles = useMemo(() => createProfileStyles(colors), [colors]);
   const { user, signOut } = useAuth();
   const profileQuery = useProfile();
   const profile = profileQuery.data;
@@ -61,6 +72,11 @@ export default function ProfileScreen() {
   const [quietStart, setQuietStart] = useState("22:00");
   const [quietEnd, setQuietEnd] = useState("06:00");
   const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [breakfastReminderEnabled, setBreakfastReminderEnabled] = useState(true);
+  const [lunchReminderEnabled, setLunchReminderEnabled] = useState(true);
+  const [dinnerReminderEnabled, setDinnerReminderEnabled] = useState(true);
+  const [snackReminderEnabled, setSnackReminderEnabled] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<MealNotificationPermissionStatus>("undetermined");
 
   const parsedGoal = Number.parseInt(calorieGoal, 10);
   const previewGoal = Number.isFinite(parsedGoal) ? parsedGoal : profile?.daily_calorie_goal ?? 2000;
@@ -90,7 +106,27 @@ export default function ProfileScreen() {
     setQuietStart(reminderPrefs.quiet_hours_start.slice(0, 5));
     setQuietEnd(reminderPrefs.quiet_hours_end.slice(0, 5));
     setRemindersEnabled(reminderPrefs.enabled);
+    setBreakfastReminderEnabled(reminderPrefs.breakfast_enabled);
+    setLunchReminderEnabled(reminderPrefs.lunch_enabled);
+    setDinnerReminderEnabled(reminderPrefs.dinner_enabled);
+    setSnackReminderEnabled(reminderPrefs.snack_enabled);
   }, [reminderPrefs]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    void getMealNotificationPermissionStatus()
+      .then((status) => {
+        if (isMounted) setNotificationPermission(status);
+      })
+      .catch((error) => {
+        void captureClientError(error, { screen: "profile", action: "read-notification-permission" });
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const isRefreshing = profileQuery.isRefetching || reminderPrefsQuery.isRefetching;
   const handleRefresh = useCallback(() => {
@@ -120,6 +156,8 @@ export default function ProfileScreen() {
     }
 
     try {
+      let notificationWarning: string | null = null;
+
       await updateProfile.mutateAsync({
         display_name: displayName.trim(),
         daily_calorie_goal: goalValue,
@@ -134,14 +172,29 @@ export default function ProfileScreen() {
         enabled: remindersEnabled,
         quiet_hours_start: quietStart,
         quiet_hours_end: quietEnd,
-        timezone_name: profile?.timezone_name || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+        timezone_name: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        breakfast_enabled: breakfastReminderEnabled,
+        lunch_enabled: lunchReminderEnabled,
+        dinner_enabled: dinnerReminderEnabled,
+        snack_enabled: snackReminderEnabled
       });
+
+      if (remindersEnabled) {
+        const granted = await ensureMealNotificationPermission({ request: true });
+        setNotificationPermission(granted ? "granted" : "denied");
+        if (!granted) {
+          notificationWarning =
+            "Profile saved, but notifications are blocked for this app. Enable notifications in system settings to receive meal reminders.";
+        }
+      } else {
+        await cancelScheduledMealNotifications();
+      }
 
       if (isWeightCheckinValid) {
         await upsertWeight.mutateAsync({ date: formatDateKey(new Date()), weightKg: parsedWeightCheckin });
       }
 
-      Alert.alert("Saved", "Profile updated successfully.");
+      Alert.alert("Saved", notificationWarning ?? "Profile updated successfully.");
     } catch (error) {
       void captureClientError(error, { screen: "profile", action: "update-profile" });
       Alert.alert("Save failed", error instanceof Error ? error.message : "Could not update profile");
@@ -204,7 +257,6 @@ export default function ProfileScreen() {
   }
 
   const initials = (displayName || user?.email || "?").slice(0, 2).toUpperCase();
-  const router = useRouter();
   if (profileQuery.isError && !profile) {
     return (
       <AppScreen>
@@ -227,6 +279,8 @@ export default function ProfileScreen() {
         <Text style={styles.title}>Profile</Text>
       </View>
 
+      <ThemeToggle variant="row" style={styles.themeToggleRow} />
+
       {/* Avatar + account banner */}
       <View style={styles.accountBanner}>
         <TouchableOpacity onPress={() => router.push("/onboarding")} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -244,7 +298,7 @@ export default function ProfileScreen() {
             disabled={adsInitializing}
             style={styles.privacyBtn}
           >
-            <MaterialCommunityIcons name="shield-check-outline" size={16} color="#64748b" />
+            <MaterialCommunityIcons name="shield-check-outline" size={16} color={colors.mutedText} />
           </Pressable>
         )}
       </View>
@@ -258,7 +312,7 @@ export default function ProfileScreen() {
           value={displayName}
           onChangeText={setDisplayName}
           placeholder="Your name"
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={colors.subtleText}
           style={styles.input}
         />
       </AppCard>
@@ -274,7 +328,7 @@ export default function ProfileScreen() {
             onChangeText={setCalorieGoal}
             keyboardType="numeric"
             placeholder="2000"
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.subtleText}
             style={[styles.input, { flex: 1, marginBottom: 0 }]}
           />
           <View style={styles.kcalBadge}>
@@ -284,15 +338,15 @@ export default function ProfileScreen() {
 
         {/* Macro preview */}
         <View style={styles.macroPillRow}>
-          <View style={[styles.macroPill, { backgroundColor: "#dbeafe" }]}>
+          <View style={[styles.macroPill, { backgroundColor: colors.primarySoft }]}>
             <Text style={[styles.macroPillLabel, { color: "#1d4ed8" }]}>P</Text>
             <Text style={[styles.macroPillValue, { color: "#1d4ed8" }]}>{macroTargets.proteinGrams}g</Text>
           </View>
-          <View style={[styles.macroPill, { backgroundColor: "#d1fae5" }]}>
+          <View style={[styles.macroPill, { backgroundColor: colors.successSoft }]}>
             <Text style={[styles.macroPillLabel, { color: "#065f46" }]}>C</Text>
             <Text style={[styles.macroPillValue, { color: "#065f46" }]}>{macroTargets.carbsGrams}g</Text>
           </View>
-          <View style={[styles.macroPill, { backgroundColor: "#fef3c7" }]}>
+          <View style={[styles.macroPill, { backgroundColor: colors.warningSoft }]}>
             <Text style={[styles.macroPillLabel, { color: "#92400e" }]}>F</Text>
             <Text style={[styles.macroPillValue, { color: "#92400e" }]}>{macroTargets.fatGrams}g</Text>
           </View>
@@ -332,7 +386,7 @@ export default function ProfileScreen() {
                 <MaterialCommunityIcons
                   name={dietaryIcons[value] || "food-outline"}
                   size={20}
-                  color={isSelected ? colors.primary : "#94a3b8"}
+                  color={isSelected ? colors.primary : colors.subtleText}
                 />
                 <Text style={[styles.dietCardText, isSelected && styles.dietCardTextSelected]}>
                   {value.replace("_", " ")}
@@ -379,12 +433,12 @@ export default function ProfileScreen() {
               onChangeText={setWeightCheckin}
               keyboardType="decimal-pad"
               placeholder="72.5"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.subtleText}
               style={styles.input}
             />
           </View>
           <View style={styles.weightArrow}>
-            <MaterialCommunityIcons name="arrow-right" size={16} color="#cbd5e1" />
+            <MaterialCommunityIcons name="arrow-right" size={16} color={colors.border} />
           </View>
           <View style={{ flex: 1 }}>
             <FieldLabel>Goal weight (kg)</FieldLabel>
@@ -393,7 +447,7 @@ export default function ProfileScreen() {
               onChangeText={setTargetWeight}
               keyboardType="decimal-pad"
               placeholder="68.0"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.subtleText}
               style={styles.input}
             />
           </View>
@@ -411,6 +465,53 @@ export default function ProfileScreen() {
           onToggle={() => setRemindersEnabled((prev) => !prev)}
         />
 
+        <View style={styles.notificationStatusRow}>
+          <MaterialCommunityIcons
+            name={notificationPermission === "granted" ? "bell-check-outline" : "bell-alert-outline"}
+            size={16}
+            color={notificationPermission === "granted" ? colors.success : colors.danger}
+          />
+          <Text style={styles.notificationStatusText}>
+            {notificationPermission === "granted"
+              ? "Device notifications are enabled"
+              : notificationPermission === "denied"
+                ? "Device notifications are blocked"
+                : "Device permission will be requested when you save"}
+          </Text>
+        </View>
+
+        <FieldLabel>Meals</FieldLabel>
+        <View style={styles.reminderMealGrid}>
+          <ReminderMealChip
+            icon="coffee-outline"
+            label="Breakfast"
+            selected={breakfastReminderEnabled}
+            onPress={() => setBreakfastReminderEnabled((prev) => !prev)}
+            disabled={!remindersEnabled}
+          />
+          <ReminderMealChip
+            icon="white-balance-sunny"
+            label="Lunch"
+            selected={lunchReminderEnabled}
+            onPress={() => setLunchReminderEnabled((prev) => !prev)}
+            disabled={!remindersEnabled}
+          />
+          <ReminderMealChip
+            icon="moon-waning-crescent"
+            label="Dinner"
+            selected={dinnerReminderEnabled}
+            onPress={() => setDinnerReminderEnabled((prev) => !prev)}
+            disabled={!remindersEnabled}
+          />
+          <ReminderMealChip
+            icon="cookie-outline"
+            label="Snack"
+            selected={snackReminderEnabled}
+            onPress={() => setSnackReminderEnabled((prev) => !prev)}
+            disabled={!remindersEnabled}
+          />
+        </View>
+
         <FieldLabel>Quiet hours</FieldLabel>
         <View style={styles.quietRow}>
           <View style={styles.quietField}>
@@ -419,18 +520,18 @@ export default function ProfileScreen() {
               value={quietStart}
               onChangeText={setQuietStart}
               placeholder="22:00"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.subtleText}
               style={styles.quietInput}
             />
           </View>
-          <MaterialCommunityIcons name="minus" size={16} color="#cbd5e1" style={{ marginTop: 22 }} />
+          <MaterialCommunityIcons name="minus" size={16} color={colors.border} style={{ marginTop: 22 }} />
           <View style={styles.quietField}>
             <Text style={styles.quietFieldLabel}>Until</Text>
             <TextInput
               value={quietEnd}
               onChangeText={setQuietEnd}
               placeholder="06:00"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.subtleText}
               style={styles.quietInput}
             />
           </View>
@@ -457,7 +558,7 @@ export default function ProfileScreen() {
 
       {/* Sign out */}
       <Pressable onPress={() => void onSignOut()} style={styles.signOutBtn}>
-        <MaterialCommunityIcons name="logout" size={16} color="#be123c" />
+        <MaterialCommunityIcons name="logout" size={16} color={colors.dangerText} />
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
 
@@ -467,6 +568,9 @@ export default function ProfileScreen() {
 }
 
 function SectionHeader({ icon, title }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; title: string }) {
+  const { colors } = useThemePreference();
+  const sectionStyles = useMemo(() => createSectionStyles(colors), [colors]);
+
   return (
     <View style={sectionStyles.wrap}>
       <View style={sectionStyles.iconWrap}>
@@ -477,7 +581,8 @@ function SectionHeader({ icon, title }: { icon: keyof typeof MaterialCommunityIc
   );
 }
 
-const sectionStyles = StyleSheet.create({
+function createSectionStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrap: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 },
   iconWrap: {
     width: 30,
@@ -487,14 +592,21 @@ const sectionStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
-  title: { fontSize: 16, fontWeight: "800", color: "#0f172a" }
-});
+  title: { fontSize: 16, fontWeight: "800", color: colors.heading }
+  });
+}
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
+  const { colors } = useThemePreference();
+  const styles = useMemo(() => createProfileStyles(colors), [colors]);
+
   return <Text style={styles.fieldLabel}>{children}</Text>;
 }
 
 function Toggle({ label, hint, value, onToggle }: { label: string; hint?: string; value: boolean; onToggle: () => void }) {
+  const { colors } = useThemePreference();
+  const styles = useMemo(() => createProfileStyles(colors), [colors]);
+
   return (
     <Pressable onPress={onToggle} style={styles.toggleRow}>
       <View style={styles.toggleLeft}>
@@ -508,34 +620,67 @@ function Toggle({ label, hint, value, onToggle }: { label: string; hint?: string
   );
 }
 
+function ReminderMealChip({
+  icon,
+  label,
+  selected,
+  disabled,
+  onPress
+}: {
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  label: string;
+  selected: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useThemePreference();
+  const styles = useMemo(() => createProfileStyles(colors), [colors]);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.reminderMealChip, selected && styles.reminderMealChipSelected, disabled && styles.reminderMealChipDisabled]}
+    >
+      <MaterialCommunityIcons name={icon} size={16} color={selected ? colors.primary : colors.mutedText} />
+      <Text style={[styles.reminderMealChipText, selected && styles.reminderMealChipTextSelected]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function ActionButton({ icon, label, onPress, disabled }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; onPress: () => void; disabled?: boolean }) {
+  const { colors } = useThemePreference();
+  const styles = useMemo(() => createProfileStyles(colors), [colors]);
+
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       style={[styles.actionBtn, disabled && { opacity: 0.5 }]}
     >
-      <MaterialCommunityIcons name={icon} size={16} color="#64748b" />
+      <MaterialCommunityIcons name={icon} size={16} color={colors.mutedText} />
       <Text style={styles.actionBtnText}>{label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+function createProfileStyles(colors: AppColors) {
+  return StyleSheet.create({
   loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  loadingText: { color: "#94a3b8", fontSize: 14 },
+  loadingText: { color: colors.subtleText, fontSize: 14 },
 
   header: { marginTop: 8, marginBottom: 14 },
-  title: { fontSize: 28, fontWeight: "800", color: "#0f172a" },
+  title: { fontSize: 28, fontWeight: "800", color: colors.heading },
+  themeToggleRow: { marginBottom: 12 },
 
   // Account banner
   accountBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 16,
     padding: 14,
     marginBottom: 12
@@ -550,13 +695,13 @@ const styles = StyleSheet.create({
   },
   avatarText: { color: "white", fontSize: 18, fontWeight: "800" },
   accountInfo: { flex: 1 },
-  accountName: { fontSize: 16, fontWeight: "700", color: "#0f172a" },
-  accountEmail: { fontSize: 12, color: "#64748b", marginTop: 2 },
+  accountName: { fontSize: 16, fontWeight: "700", color: colors.heading },
+  accountEmail: { fontSize: 12, color: colors.mutedText, marginTop: 2 },
   privacyBtn: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.divider,
     alignItems: "center",
     justifyContent: "center"
   },
@@ -565,7 +710,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#64748b",
+    color: colors.mutedText,
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 6,
@@ -573,13 +718,13 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    color: "#0f172a",
-    backgroundColor: "#f8fafc",
+    color: colors.heading,
+    backgroundColor: colors.surfaceMuted,
     marginBottom: 4
   },
 
@@ -591,14 +736,14 @@ const styles = StyleSheet.create({
     marginBottom: 4
   },
   kcalBadge: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.divider,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: "#e2e8f0"
+    borderColor: colors.borderSoft
   },
-  kcalBadgeText: { color: "#64748b", fontWeight: "700", fontSize: 13 },
+  kcalBadgeText: { color: colors.mutedText, fontWeight: "700", fontSize: 13 },
 
   // Macro pills
   macroPillRow: {
@@ -611,24 +756,24 @@ const styles = StyleSheet.create({
   macroPill: { borderRadius: 99, paddingHorizontal: 8, paddingVertical: 4, flexDirection: "row", alignItems: "center", gap: 3 },
   macroPillLabel: { fontSize: 10, fontWeight: "800" },
   macroPillValue: { fontSize: 12, fontWeight: "700" },
-  macroPillHint: { flex: 1, fontSize: 10, color: "#94a3b8", fontWeight: "500", textAlign: "right" },
+  macroPillHint: { flex: 1, fontSize: 10, color: colors.subtleText, fontWeight: "500", textAlign: "right" },
 
   // Option grid (pace)
   optionGrid: { flexDirection: "row", gap: 8, marginBottom: 4 },
   optionCard: {
     flex: 1,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 8,
     alignItems: "center",
-    backgroundColor: "#f8fafc"
+    backgroundColor: colors.surfaceMuted
   },
   optionCardSelected: { borderColor: colors.primary, backgroundColor: `${colors.primary}10` },
-  optionCardTitle: { fontSize: 13, fontWeight: "700", color: "#64748b" },
+  optionCardTitle: { fontSize: 13, fontWeight: "700", color: colors.mutedText },
   optionCardTitleSelected: { color: colors.primary },
-  optionCardSub: { fontSize: 10, color: "#94a3b8", marginTop: 2, fontWeight: "500" },
+  optionCardSub: { fontSize: 10, color: colors.subtleText, marginTop: 2, fontWeight: "500" },
   optionCardSubSelected: { color: `${colors.primary}99` },
 
   // Diet grid
@@ -638,14 +783,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 99,
     paddingVertical: 7,
     paddingHorizontal: 12,
-    backgroundColor: "#f8fafc"
+    backgroundColor: colors.surfaceMuted
   },
   dietCardSelected: { borderColor: colors.primary, backgroundColor: `${colors.primary}10` },
-  dietCardText: { fontSize: 12, fontWeight: "600", color: "#64748b", textTransform: "capitalize" },
+  dietCardText: { fontSize: 12, fontWeight: "600", color: colors.mutedText, textTransform: "capitalize" },
   dietCardTextSelected: { color: colors.primary },
 
   // Toggle
@@ -655,20 +800,20 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: 12,
     paddingHorizontal: 14,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.surfaceMuted,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     marginBottom: 4
   },
   toggleLeft: { flex: 1, marginRight: 12 },
-  toggleLabel: { fontSize: 14, fontWeight: "600", color: "#0f172a" },
-  toggleHint: { fontSize: 11, color: "#94a3b8", marginTop: 2 },
+  toggleLabel: { fontSize: 14, fontWeight: "600", color: colors.heading },
+  toggleHint: { fontSize: 11, color: colors.subtleText, marginTop: 2 },
   toggleTrack: {
     width: 44,
     height: 26,
     borderRadius: 99,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: colors.borderSoft,
     padding: 3
   },
   toggleTrackOn: { backgroundColor: colors.primary },
@@ -680,6 +825,59 @@ const styles = StyleSheet.create({
   },
   toggleThumbOn: { transform: [{ translateX: 18 }] },
 
+  notificationStatusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: colors.borderSoft
+  },
+  notificationStatusText: {
+    flex: 1,
+    color: colors.mutedText,
+    fontSize: 12,
+    fontWeight: "600"
+  },
+  reminderMealGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 4
+  },
+  reminderMealChip: {
+    minWidth: "47%",
+    flexGrow: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    borderWidth: 1.5,
+    borderColor: colors.borderSoft,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: colors.surfaceMuted
+  },
+  reminderMealChipSelected: {
+    borderColor: colors.primary,
+    backgroundColor: `${colors.primary}10`
+  },
+  reminderMealChipDisabled: {
+    opacity: 0.5
+  },
+  reminderMealChipText: {
+    color: colors.mutedText,
+    fontSize: 13,
+    fontWeight: "700"
+  },
+  reminderMealChipTextSelected: {
+    color: colors.primary
+  },
+
   // Action buttons
   actionBtnGroup: { gap: 8, marginTop: 10 },
   actionBtn: {
@@ -690,10 +888,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
-    backgroundColor: "#f8fafc"
+    borderColor: colors.borderSoft,
+    backgroundColor: colors.surfaceMuted
   },
-  actionBtnText: { fontSize: 13, fontWeight: "600", color: "#475569" },
+  actionBtnText: { fontSize: 13, fontWeight: "600", color: colors.mutedText },
 
   // Weight row
   weightRow: { flexDirection: "row", alignItems: "flex-end", gap: 0 },
@@ -702,16 +900,16 @@ const styles = StyleSheet.create({
   // Quiet hours
   quietRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   quietField: { flex: 1 },
-  quietFieldLabel: { fontSize: 11, color: "#94a3b8", fontWeight: "600", marginBottom: 5 },
+  quietFieldLabel: { fontSize: 11, color: colors.subtleText, fontWeight: "600", marginBottom: 5 },
   quietInput: {
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 11,
     fontSize: 15,
-    color: "#0f172a",
-    backgroundColor: "#f8fafc",
+    color: colors.heading,
+    backgroundColor: colors.surfaceMuted,
     textAlign: "center",
     fontWeight: "700"
   },
@@ -738,9 +936,10 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 14,
     borderRadius: 14,
-    backgroundColor: "#fff1f2",
+    backgroundColor: colors.dangerSoft,
     borderWidth: 1,
-    borderColor: "#fecdd3"
+    borderColor: colors.danger
   },
-  signOutText: { color: "#be123c", fontSize: 14, fontWeight: "700" }
-});
+  signOutText: { color: colors.dangerText, fontSize: 14, fontWeight: "700" }
+  });
+}

@@ -7,11 +7,6 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -26,10 +21,19 @@
       "permissions": [
         "android.permission.RECORD_AUDIO"
       ],
+      "softwareKeyboardLayoutMode": "resize",
       "package": "com.y3vq3cz.calorietracker"
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splesh.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -39,6 +43,13 @@
       ],
       "expo-secure-store",
       [
+        "expo-notifications",
+        {
+          "color": "#0f4c81",
+          "defaultChannel": "meal-reminders"
+        }
+      ],
+      [
         "react-native-google-mobile-ads",
         {
           "androidAppId": "ca-app-pub-7756166084305700~2592338158",
@@ -46,7 +57,8 @@
           "delayAppMeasurementInit": true,
           "userTrackingUsageDescription": "Your device identifier is used to provide relevant ads and improve ad performance."
         }
-      ],[
+      ],
+      [
         "expo-build-properties",
         {
           "android": {
@@ -60,7 +72,9 @@
             ]
           }
         }
-      ]
+      ],
+      "expo-status-bar",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true

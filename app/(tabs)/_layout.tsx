@@ -1,19 +1,23 @@
+import { useMemo } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Redirect, Tabs } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAuth } from "@/providers/AuthProvider";
 import { useAds } from "@/providers/AdsProvider";
+import { useThemePreference } from "@/providers/ThemePreferenceProvider";
 import { isOnboardingComplete, useProfile } from "@/hooks/useProfile";
-import { colors, radius, shadow } from "@/theme/tokens";
+import { radius, shadow, type AppColors } from "@/theme/tokens";
 
 export default function TabsLayout() {
+  const { colors } = useThemePreference();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { user, loading } = useAuth();
   const { maybeShowInterstitial } = useAds();
   const { data: profile, isLoading: profileLoading } = useProfile();
 
   if (loading || (user && profileLoading)) {
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -32,7 +36,7 @@ export default function TabsLayout() {
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: "#7b8ba5",
+        tabBarInactiveTintColor: colors.mutedText,
         tabBarHideOnKeyboard: true,
         tabBarStyle: styles.tabBar,
         tabBarLabelStyle: styles.tabBarLabel,
@@ -71,7 +75,8 @@ export default function TabsLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppColors) {
+  return StyleSheet.create({
   tabBar: {
     position: "absolute",
     left: 14,
@@ -93,4 +98,5 @@ const styles = StyleSheet.create({
   tabBarItem: {
     borderRadius: radius.md
   }
-});
+  });
+}

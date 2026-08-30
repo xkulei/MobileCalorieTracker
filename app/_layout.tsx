@@ -6,13 +6,39 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { AuthProvider } from "@/providers/AuthProvider";
 import { AdsProvider } from "@/providers/AdsProvider";
 import { QueryProvider } from "@/providers/QueryProvider";
+import { ThemePreferenceProvider, useThemePreference } from "@/providers/ThemePreferenceProvider";
 import { supabaseConfigError } from "@/lib/supabase";
 import { useOfflineMealQueueSync } from "@/hooks/useOfflineMealQueue";
+import { useMealNotificationSync } from "@/hooks/useMealNotificationSync";
 import { colors, radius } from "@/theme/tokens";
 
 function OfflineQueueSyncBridge() {
   useOfflineMealQueueSync();
   return null;
+}
+
+function MealNotificationSyncBridge() {
+  useMealNotificationSync();
+  return null;
+}
+
+function AppProviders() {
+  const { themeKey, isDark } = useThemePreference();
+
+  return (
+    <View key={themeKey} style={styles.appRoot}>
+      <QueryProvider>
+        <AuthProvider>
+          <AdsProvider>
+            <OfflineQueueSyncBridge />
+            <MealNotificationSyncBridge />
+            <StatusBar style={isDark ? "light" : "dark"} />
+            <Stack screenOptions={{ headerShown: false }} />
+          </AdsProvider>
+        </AuthProvider>
+      </QueryProvider>
+    </View>
+  );
 }
 
 export default function RootLayout() {
@@ -37,19 +63,16 @@ export default function RootLayout() {
   }
 
   return (
-    <QueryProvider>
-      <AuthProvider>
-        <AdsProvider>
-          <OfflineQueueSyncBridge />
-          <StatusBar style="dark" />
-          <Stack screenOptions={{ headerShown: false }} />
-        </AdsProvider>
-      </AuthProvider>
-    </QueryProvider>
+    <ThemePreferenceProvider>
+      <AppProviders />
+    </ThemePreferenceProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  appRoot: {
+    flex: 1
+  },
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,

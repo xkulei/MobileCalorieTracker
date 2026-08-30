@@ -158,7 +158,7 @@ export default function HistoryScreen() {
             onPress={() => setSelectedDateKey(formatDateKey(addDays(selectedDate, 1)))}
             style={[styles.navBtn, !canGoNextDay && styles.navBtnDisabled]}
           >
-            <MaterialCommunityIcons name="chevron-right" size={20} color={canGoNextDay ? colors.primary : "#cbd5e1"} />
+            <MaterialCommunityIcons name="chevron-right" size={20} color={canGoNextDay ? colors.primary : colors.border} />
           </Pressable>
         </View>
 
@@ -307,13 +307,13 @@ export default function HistoryScreen() {
               <Text style={styles.weightMetaUnit}>kg now</Text>
             </View>
             {profile?.target_weight_kg && (
-              <View style={[styles.weightMetaBadge, { backgroundColor: "#ecfdf5" }]}>
+              <View style={[styles.weightMetaBadge, { backgroundColor: colors.successSoft }]}>
                 <Text style={[styles.weightMetaValue, { color: "#10b981" }]}>{profile.target_weight_kg}</Text>
                 <Text style={[styles.weightMetaUnit, { color: "#059669" }]}>kg target</Text>
               </View>
             )}
             {goalEta && (
-              <View style={[styles.weightMetaBadge, { backgroundColor: "#eef2ff" }]}>
+              <View style={[styles.weightMetaBadge, { backgroundColor: colors.primarySoft }]}>
                 <Text style={[styles.weightMetaValue, { color: "#6366f1", fontSize: 13 }]}>{goalEta}</Text>
                 <Text style={[styles.weightMetaUnit, { color: "#6366f1" }]}>ETA</Text>
               </View>
@@ -341,7 +341,7 @@ export default function HistoryScreen() {
           </View>
         ) : (
           <View style={styles.emptyState}>
-            <MaterialCommunityIcons name="scale-bathroom" size={28} color="#cbd5e1" />
+            <MaterialCommunityIcons name="scale-bathroom" size={28} color={colors.border} />
             <Text style={styles.emptyText}>Log your weight in Profile to see trends</Text>
           </View>
         )}
@@ -372,7 +372,7 @@ export default function HistoryScreen() {
                     <Text style={styles.mealCalories}>{meal.total_calories || 0}</Text>
                     <Text style={styles.mealCalUnit}>kcal</Text>
                     <Pressable onPress={() => handleDeleteMeal(meal.id)} style={styles.deleteBtn}>
-                      <MaterialCommunityIcons name="trash-can-outline" size={15} color="#be123c" />
+                      <MaterialCommunityIcons name="trash-can-outline" size={15} color={colors.dangerText} />
                     </Pressable>
                   </View>
                 </View>
@@ -392,17 +392,17 @@ export default function HistoryScreen() {
                 {meal.total_protein || meal.total_carbs || meal.total_fat ? (
                   <View style={styles.macroPills}>
                     {meal.total_protein ? (
-                      <View style={[styles.macroPill, { backgroundColor: "#dbeafe" }]}>
+                      <View style={[styles.macroPill, { backgroundColor: colors.primarySoft }]}>
                         <Text style={[styles.macroPillText, { color: "#1d4ed8" }]}>P {Math.round(meal.total_protein)}g</Text>
                       </View>
                     ) : null}
                     {meal.total_carbs ? (
-                      <View style={[styles.macroPill, { backgroundColor: "#d1fae5" }]}>
+                      <View style={[styles.macroPill, { backgroundColor: colors.successSoft }]}>
                         <Text style={[styles.macroPillText, { color: "#065f46" }]}>C {Math.round(meal.total_carbs)}g</Text>
                       </View>
                     ) : null}
                     {meal.total_fat ? (
-                      <View style={[styles.macroPill, { backgroundColor: "#fef3c7" }]}>
+                      <View style={[styles.macroPill, { backgroundColor: colors.warningSoft }]}>
                         <Text style={[styles.macroPillText, { color: "#92400e" }]}>F {Math.round(meal.total_fat)}g</Text>
                       </View>
                     ) : null}
@@ -414,7 +414,7 @@ export default function HistoryScreen() {
         })
       ) : (
         <View style={styles.emptyState}>
-          <MaterialCommunityIcons name="food-off-outline" size={36} color="#cbd5e1" />
+          <MaterialCommunityIcons name="food-off-outline" size={36} color={colors.border} />
           <Text style={styles.emptyText}>No meals logged for this day</Text>
         </View>
       )}
@@ -447,7 +447,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: "800",
-    color: "#0f172a"
+    color: colors.heading
   },
   headerPill: {
     flexDirection: "row",
@@ -481,7 +481,7 @@ const styles = StyleSheet.create({
   },
   navBtnDisabled: { opacity: 0.4 },
   dateLabelWrap: { alignItems: "center", gap: 4 },
-  dateLabel: { fontSize: 16, fontWeight: "700", color: "#0f172a" },
+  dateLabel: { fontSize: 16, fontWeight: "700", color: colors.heading },
   todayBadge: {
     backgroundColor: colors.primary,
     borderRadius: 99,
@@ -495,30 +495,30 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 10,
     marginRight: 6,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.surfaceMuted,
     minWidth: 42,
     gap: 2
   },
   dateChipActive: { backgroundColor: colors.primary },
-  dateChipDay: { fontSize: 10, color: "#94a3b8", fontWeight: "700", textTransform: "uppercase" },
+  dateChipDay: { fontSize: 10, color: colors.subtleText, fontWeight: "700", textTransform: "uppercase" },
   dateChipDayActive: { color: "rgba(255,255,255,0.75)" },
-  dateChipNum: { fontSize: 16, color: "#0f172a", fontWeight: "800" },
+  dateChipNum: { fontSize: 16, color: colors.heading, fontWeight: "800" },
   dateChipNumActive: { color: "white" },
   dateChipDot: { width: 5, height: 5, borderRadius: 99, marginTop: 2 },
   dateChipDotFilled: { backgroundColor: "#10b981" },
-  dateChipDotEmpty: { backgroundColor: "#e2e8f0" },
+  dateChipDotEmpty: { backgroundColor: colors.borderSoft },
   dateChipDotActive: { backgroundColor: "rgba(255,255,255,0.6)" },
 
   // Totals card
   totalsCard: { marginBottom: 12 },
   totalsHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
-  sectionHeading: { fontSize: 16, fontWeight: "800", color: "#0f172a" },
+  sectionHeading: { fontSize: 16, fontWeight: "800", color: colors.heading },
   goalStatusBadge: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 },
-  goalUnder: { backgroundColor: "#d1fae5" },
-  goalOver: { backgroundColor: "#fee2e2" },
+  goalUnder: { backgroundColor: colors.successSoft },
+  goalOver: { backgroundColor: colors.dangerSoft },
   goalStatusText: { fontSize: 12, fontWeight: "700" },
-  goalUnderText: { color: "#065f46" },
-  goalOverText: { color: "#b91c1c" },
+  goalUnderText: { color: colors.success },
+  goalOverText: { color: colors.dangerText },
   totalsRow: { flexDirection: "row", marginBottom: 14 },
   totalCell: {
     flex: 1,
@@ -527,17 +527,17 @@ const styles = StyleSheet.create({
   },
   totalCellBorder: {
     borderRightWidth: 1,
-    borderRightColor: "#f1f5f9",
+    borderRightColor: colors.divider,
     marginRight: 8
   },
-  totalValue: { fontSize: 22, fontWeight: "800", color: "#0f172a" },
+  totalValue: { fontSize: 22, fontWeight: "800", color: colors.heading },
   totalValueHighlight: { color: colors.primary },
-  totalUnit: { fontSize: 11, color: "#64748b", fontWeight: "600" },
-  totalLabel: { fontSize: 11, color: "#94a3b8", marginTop: 1 },
+  totalUnit: { fontSize: 11, color: colors.mutedText, fontWeight: "600" },
+  totalLabel: { fontSize: 11, color: colors.subtleText, marginTop: 1 },
   dayProgressWrap: { marginTop: 4 },
   dayProgressTrack: {
     height: 8,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.divider,
     borderRadius: 99,
     overflow: "hidden",
     position: "relative"
@@ -561,12 +561,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginTop: 4
   },
-  dayProgressLabel: { fontSize: 10, color: "#94a3b8", fontWeight: "500" },
+  dayProgressLabel: { fontSize: 10, color: colors.subtleText, fontWeight: "500" },
 
   // Charts
   chartCard: { marginBottom: 12 },
   chartHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
-  chartSubtitle: { fontSize: 12, color: "#94a3b8", fontWeight: "500" },
+  chartSubtitle: { fontSize: 12, color: colors.subtleText, fontWeight: "500" },
   chartLoading: { height: 120, alignItems: "center", justifyContent: "center" },
   chartArea: { position: "relative" },
   goalLine: {
@@ -582,10 +582,10 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 1,
     borderWidth: 1,
-    borderColor: "#94a3b8",
+    borderColor: colors.subtleText,
     borderStyle: "dashed"
   },
-  goalLineLabel: { fontSize: 9, color: "#94a3b8", fontWeight: "700" },
+  goalLineLabel: { fontSize: 9, color: colors.subtleText, fontWeight: "700" },
   barsRow: {
     flexDirection: "row",
     alignItems: "flex-end",
@@ -602,26 +602,26 @@ const styles = StyleSheet.create({
   },
   barSelected: { backgroundColor: colors.primary },
   barOver: { backgroundColor: "#fca5a5" },
-  barLabel: { fontSize: 9, color: "#94a3b8", marginTop: 4, fontWeight: "500" },
+  barLabel: { fontSize: 9, color: colors.subtleText, marginTop: 4, fontWeight: "500" },
   barLabelSelected: { color: colors.primary, fontWeight: "700" },
 
   // Weight meta
   weightMetaRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   weightMetaBadge: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.divider,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     alignItems: "center"
   },
-  weightMetaValue: { fontSize: 18, fontWeight: "800", color: "#0f172a" },
-  weightMetaUnit: { fontSize: 10, color: "#64748b", fontWeight: "600" },
+  weightMetaValue: { fontSize: 18, fontWeight: "800", color: colors.heading },
+  weightMetaUnit: { fontSize: 10, color: colors.mutedText, fontWeight: "600" },
 
   // Meal log
   mealLogTitle: {
     fontSize: 18,
     fontWeight: "800",
-    color: "#0f172a",
+    color: colors.heading,
     marginBottom: 10
   },
   mealCard: {
@@ -640,15 +640,15 @@ const styles = StyleSheet.create({
   },
   mealHeaderLeft: { flexDirection: "row", alignItems: "center", gap: 7 },
   mealTypeDot: { width: 8, height: 8, borderRadius: 99 },
-  mealType: { fontSize: 14, fontWeight: "800", color: "#0f172a", textTransform: "capitalize" },
+  mealType: { fontSize: 14, fontWeight: "800", color: colors.heading, textTransform: "capitalize" },
   mealHeaderRight: { flexDirection: "row", alignItems: "center", gap: 5 },
-  mealCalories: { fontSize: 18, fontWeight: "800", color: "#0f172a" },
-  mealCalUnit: { fontSize: 11, color: "#94a3b8", fontWeight: "500" },
+  mealCalories: { fontSize: 18, fontWeight: "800", color: colors.heading },
+  mealCalUnit: { fontSize: 11, color: colors.subtleText, fontWeight: "500" },
   deleteBtn: {
     width: 30,
     height: 30,
     borderRadius: 99,
-    backgroundColor: "#fff1f2",
+    backgroundColor: colors.dangerSoft,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: 4
@@ -662,8 +662,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center"
   },
-  itemName: { flex: 1, fontSize: 12, color: "#64748b", fontWeight: "500" },
-  itemCal: { fontSize: 12, color: "#94a3b8" },
+  itemName: { flex: 1, fontSize: 12, color: colors.mutedText, fontWeight: "500" },
+  itemCal: { fontSize: 12, color: colors.subtleText },
   macroPills: { flexDirection: "row", gap: 6, marginTop: 4 },
   macroPill: {
     borderRadius: 99,
@@ -679,7 +679,7 @@ const styles = StyleSheet.create({
     gap: 10
   },
   emptyText: {
-    color: "#94a3b8",
+    color: colors.subtleText,
     fontSize: 13,
     fontWeight: "500",
     textAlign: "center"

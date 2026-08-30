@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
-import { colors, radius } from "@/theme/tokens";
+import { useThemePreference } from "@/providers/ThemePreferenceProvider";
+import { radius } from "@/theme/tokens";
 
 type AppButtonProps = {
   label: string;
@@ -19,6 +20,7 @@ export function AppButton({
   style,
   leftIcon
 }: AppButtonProps) {
+  const { colors } = useThemePreference();
   const isPrimary = variant === "primary";
   const isDanger = variant === "danger";
 
@@ -28,9 +30,17 @@ export function AppButton({
       disabled={disabled}
       style={[
         styles.base,
-        isPrimary && styles.primary,
-        variant === "outline" && styles.outline,
-        isDanger && styles.danger,
+        isPrimary && { backgroundColor: colors.primary },
+        variant === "outline" && {
+          borderWidth: 1,
+          borderColor: colors.primary,
+          backgroundColor: colors.surface
+        },
+        isDanger && {
+          borderWidth: 1,
+          borderColor: colors.danger,
+          backgroundColor: colors.dangerSoft
+        },
         disabled && styles.disabled,
         style
       ]}
@@ -39,9 +49,9 @@ export function AppButton({
       <Text
         style={[
           styles.text,
-          isPrimary && styles.primaryText,
-          variant === "outline" && styles.outlineText,
-          isDanger && styles.dangerText
+          isPrimary && { color: colors.inverseText },
+          variant === "outline" && { color: colors.primary },
+          isDanger && { color: colors.danger }
         ]}
       >
         {label}
@@ -60,33 +70,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8
   },
-  primary: {
-    backgroundColor: colors.primary
-  },
-  outline: {
-    borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.surface
-  },
-  danger: {
-    borderWidth: 1,
-    borderColor: colors.danger,
-    backgroundColor: colors.dangerSoft
-  },
   disabled: {
     opacity: 0.55
   },
   text: {
     fontSize: 15,
     fontWeight: "700"
-  },
-  primaryText: {
-    color: "#fff"
-  },
-  outlineText: {
-    color: colors.primary
-  },
-  dangerText: {
-    color: colors.danger
   }
 });

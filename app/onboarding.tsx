@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import {
   ActivityIndicator,
   Alert,
   Animated,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -65,9 +68,9 @@ const goalOptions: Array<{
   color: string;
   bg: string;
 }> = [
-  { value: "lose", label: "Lose weight", subtitle: "Calorie deficit", icon: "trending-down", color: "#f43f5e", bg: "#fff1f2" },
-  { value: "maintain", label: "Maintain", subtitle: "Stay balanced", icon: "scale-balance", color: "#6366f1", bg: "#eef2ff" },
-  { value: "gain", label: "Gain weight", subtitle: "Lean surplus", icon: "trending-up", color: "#10b981", bg: "#ecfdf5" }
+  { value: "lose", label: "Lose weight", subtitle: "Calorie deficit", icon: "trending-down", color: "#f43f5e", bg: colors.dangerSoft },
+  { value: "maintain", label: "Maintain", subtitle: "Stay balanced", icon: "scale-balance", color: "#6366f1", bg: colors.primarySoft },
+  { value: "gain", label: "Gain weight", subtitle: "Lean surplus", icon: "trending-up", color: "#10b981", bg: colors.successSoft }
 ];
 
 const paceOptions: Array<{ value: TargetPace; label: string; kgPerWeek: string; description: string }> = [
@@ -144,8 +147,8 @@ function StepHeader({
 const sh = StyleSheet.create({
   wrap: { marginBottom: 20 },
   step: { fontSize: 12, fontWeight: "700", color: colors.primary, letterSpacing: 0.8, textTransform: "uppercase", marginBottom: 6 },
-  title: { fontSize: 26, fontWeight: "900", color: "#0f172a", lineHeight: 30, marginBottom: 6 },
-  subtitle: { fontSize: 14, color: "#64748b", lineHeight: 20 }
+  title: { fontSize: 26, fontWeight: "900", color: colors.heading, lineHeight: 30, marginBottom: 6 },
+  subtitle: { fontSize: 14, color: colors.mutedText, lineHeight: 20 }
 });
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
@@ -156,7 +159,7 @@ function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return (
     <View style={styles.errorRow}>
-      <MaterialCommunityIcons name="alert-circle-outline" size={12} color="#be123c" />
+      <MaterialCommunityIcons name="alert-circle-outline" size={12} color={colors.dangerText} />
       <Text style={styles.errorText}>{message}</Text>
     </View>
   );
@@ -171,7 +174,11 @@ function UnitInput({
   error,
   onStepUp,
   onStepDown,
-  stepAmount = 1
+  stepAmount = 1,
+  inputRef,
+  returnKeyType,
+  onSubmitEditing,
+  blurOnSubmit
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -182,25 +189,33 @@ function UnitInput({
   onStepUp: () => void;
   onStepDown: () => void;
   stepAmount?: number;
+  inputRef?: Ref<TextInput>;
+  returnKeyType?: "next" | "done";
+  onSubmitEditing?: () => void;
+  blurOnSubmit?: boolean;
 }) {
   return (
     <View>
       <View style={[styles.unitInputWrap, error ? styles.unitInputError : null]}>
         <TextInput
+          ref={inputRef}
           value={value}
           onChangeText={onChange}
           keyboardType={keyboardType}
           placeholder={placeholder}
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={colors.subtleText}
+          returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
+          blurOnSubmit={blurOnSubmit}
           style={styles.unitInputText}
         />
         <Text style={styles.unitLabel}>{unit}</Text>
         <View style={styles.stepperCol}>
           <Pressable onPress={onStepUp} style={styles.stepBtn} hitSlop={8}>
-            <MaterialCommunityIcons name="chevron-up" size={14} color="#64748b" />
+            <MaterialCommunityIcons name="chevron-up" size={14} color={colors.mutedText} />
           </Pressable>
-          <Pressable onPress={onStepDown} style={[styles.stepBtn, { borderTopWidth: 1, borderTopColor: "#e2e8f0" }]} hitSlop={8}>
-            <MaterialCommunityIcons name="chevron-down" size={14} color="#64748b" />
+          <Pressable onPress={onStepDown} style={[styles.stepBtn, { borderTopWidth: 1, borderTopColor: colors.borderSoft }]} hitSlop={8}>
+            <MaterialCommunityIcons name="chevron-down" size={14} color={colors.mutedText} />
           </Pressable>
         </View>
       </View>
@@ -217,11 +232,15 @@ export default function OnboardingScreen() {
   const updateProfile = useUpdateProfile();
   const calorieTargetRpc = useCalorieTargetRpc();
   const upsertWeight = useUpsertWeightCheckin();
+  const ageInputRef = useRef<TextInput>(null);
+  const heightInputRef = useRef<TextInput>(null);
+  const weightInputRef = useRef<TextInput>(null);
 
   // Step state
   const [step, setStep] = useState(1);
   const slideAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   // Form state
   const [hydrated, setHydrated] = useState(false);
@@ -249,6 +268,18 @@ export default function OnboardingScreen() {
     if (profile.dietary_preference && dietaryPreferenceValues.includes(profile.dietary_preference)) setDietaryPreference(profile.dietary_preference);
     setHydrated(true);
   }, [hydrated, profile]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const showSubscription = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSubscription = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
 
   // Parsed values
   const parsedAge = parseBoundedInteger(age, MIN_AGE, MAX_AGE);
@@ -378,12 +409,16 @@ export default function OnboardingScreen() {
   const isSaving = updateProfile.isPending || calorieTargetRpc.isPending;
 
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView
+      style={styles.root}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={0}
+    >
       {/* ── Top bar ── */}
       <View style={styles.topBar}>
         {step > 1 ? (
           <Pressable onPress={goBack} style={styles.backBtn} hitSlop={12}>
-            <MaterialCommunityIcons name="arrow-left" size={20} color="#0f172a" />
+            <MaterialCommunityIcons name="arrow-left" size={20} color={colors.heading} />
           </Pressable>
         ) : (
           <View style={styles.backBtnPlaceholder} />
@@ -416,25 +451,27 @@ export default function OnboardingScreen() {
           </View>
           {projectedMacros ? (
             <View style={styles.macroPillRow}>
-              <MacroPill label="P" value={`${projectedMacros.proteinGrams}g`} color="#3b82f6" bg="#dbeafe" />
-              <MacroPill label="C" value={`${projectedMacros.carbsGrams}g`} color="#10b981" bg="#d1fae5" />
-              <MacroPill label="F" value={`${projectedMacros.fatGrams}g`} color="#f59e0b" bg="#fef3c7" />
+              <MacroPill label="P" value={`${projectedMacros.proteinGrams}g`} color="#3b82f6" bg={colors.primarySoft} />
+              <MacroPill label="C" value={`${projectedMacros.carbsGrams}g`} color="#10b981" bg={colors.successSoft} />
+              <MacroPill label="F" value={`${projectedMacros.fatGrams}g`} color="#f59e0b" bg={colors.warningSoft} />
             </View>
           ) : (
             <Text style={styles.calorieHint}>Fill in your details to see your target</Text>
           )}
         </View>
         <View style={styles.calorieCardIcon}>
-          <MaterialCommunityIcons name="target" size={32} color={projectedCalories ? colors.primary : "#cbd5e1"} />
+          <MaterialCommunityIcons name="target" size={32} color={projectedCalories ? colors.primary : colors.border} />
         </View>
       </View>
 
       {/* ── Step content (animated) ── */}
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, keyboardVisible && styles.scrollContentKeyboard]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+        automaticallyAdjustKeyboardInsets
       >
         <Animated.View style={{ opacity: fadeAnim, transform: [{ translateX: slideAnim }] }}>
 
@@ -461,7 +498,7 @@ export default function OnboardingScreen() {
                       <MaterialCommunityIcons
                         name={opt.icon}
                         size={22}
-                        color={isActive ? colors.primary : "#94a3b8"}
+                        color={isActive ? colors.primary : colors.subtleText}
                       />
                       <Text style={[styles.genderLabel, isActive && styles.genderLabelActive]}>
                         {opt.label}
@@ -476,6 +513,7 @@ export default function OnboardingScreen() {
                 <View style={styles.metricField}>
                   <FieldLabel>Age</FieldLabel>
                   <UnitInput
+                    inputRef={ageInputRef}
                     value={age}
                     onChange={(v) => { setAge(v); setErrors((e) => ({ ...e, age: "" })); }}
                     placeholder="25"
@@ -484,12 +522,16 @@ export default function OnboardingScreen() {
                     error={errors.age}
                     onStepUp={() => stepAge(1)}
                     onStepDown={() => stepAge(-1)}
+                    returnKeyType="next"
+                    onSubmitEditing={() => heightInputRef.current?.focus()}
+                    blurOnSubmit={false}
                   />
                 </View>
 
                 <View style={styles.metricField}>
                   <FieldLabel>Height</FieldLabel>
                   <UnitInput
+                    inputRef={heightInputRef}
                     value={heightCm}
                     onChange={(v) => { setHeightCm(v); setErrors((e) => ({ ...e, height: "" })); }}
                     placeholder="175"
@@ -497,12 +539,16 @@ export default function OnboardingScreen() {
                     error={errors.height}
                     onStepUp={() => stepHeight(1)}
                     onStepDown={() => stepHeight(-1)}
+                    returnKeyType="next"
+                    onSubmitEditing={() => weightInputRef.current?.focus()}
+                    blurOnSubmit={false}
                   />
                 </View>
               </View>
 
               <FieldLabel>Current weight</FieldLabel>
               <UnitInput
+                inputRef={weightInputRef}
                 value={weightKg}
                 onChange={(v) => { setWeightKg(v); setErrors((e) => ({ ...e, weight: "" })); }}
                 placeholder="72.5"
@@ -511,6 +557,9 @@ export default function OnboardingScreen() {
                 onStepUp={() => stepWeight(1)}
                 onStepDown={() => stepWeight(-1)}
                 stepAmount={0.5}
+                returnKeyType="done"
+                onSubmitEditing={Keyboard.dismiss}
+                blurOnSubmit
               />
             </View>
           )}
@@ -538,7 +587,7 @@ export default function OnboardingScreen() {
                       <MaterialCommunityIcons
                         name={opt.icon}
                         size={20}
-                        color={isActive ? "white" : "#64748b"}
+                        color={isActive ? "white" : colors.mutedText}
                       />
                       <Text style={[styles.activityChipLabel, isActive && styles.activityChipLabelActive]}>
                         {opt.label}
@@ -566,7 +615,7 @@ export default function OnboardingScreen() {
                       onPress={() => setGoal(opt.value)}
                       style={[
                         styles.goalCard,
-                        { backgroundColor: isActive ? opt.color : "#f8fafc", borderColor: isActive ? opt.color : "#e2e8f0" }
+                        { backgroundColor: isActive ? opt.color : colors.surfaceMuted, borderColor: isActive ? opt.color : colors.borderSoft }
                       ]}
                     >
                       <View style={[styles.goalIconWrap, { backgroundColor: isActive ? "rgba(255,255,255,0.25)" : opt.bg }]}>
@@ -659,11 +708,11 @@ export default function OnboardingScreen() {
                     <SummaryItem label="Fat" value={`${projectedMacros.fatGrams}g`} />
                   </View>
                   <Text style={styles.summaryGoalLine}>
-                    Goal: <Text style={{ fontWeight: "700", color: "#0f172a" }}>
+                    Goal: <Text style={{ fontWeight: "700", color: colors.heading }}>
                       {goalOptions.find((g) => g.value === goal)?.label}
                     </Text>
                     {"  ·  "}
-                    Pace: <Text style={{ fontWeight: "700", color: "#0f172a" }}>
+                    Pace: <Text style={{ fontWeight: "700", color: colors.heading }}>
                       {paceOptions.find((p) => p.value === targetPace)?.kgPerWeek}
                     </Text>
                   </Text>
@@ -672,7 +721,7 @@ export default function OnboardingScreen() {
 
               {/* Reassurance */}
               <View style={styles.reassuranceRow}>
-                <MaterialCommunityIcons name="lock-open-outline" size={14} color="#94a3b8" />
+                <MaterialCommunityIcons name="lock-open-outline" size={14} color={colors.subtleText} />
                 <Text style={styles.reassuranceText}>
                   You can update any of these in your Profile at any time.
                 </Text>
@@ -682,39 +731,41 @@ export default function OnboardingScreen() {
 
         </Animated.View>
 
-        <View style={{ height: 120 }} />
+        <View style={keyboardVisible ? styles.keyboardScrollSpacer : styles.ctaScrollSpacer} />
       </ScrollView>
 
       {/* ── Fixed bottom CTA ── */}
-      <View style={styles.ctaWrap}>
-        {step < TOTAL_STEPS ? (
-          <Pressable onPress={goNext} style={styles.ctaBtn}>
-            <Text style={styles.ctaBtnText}>Continue</Text>
-            <MaterialCommunityIcons name="arrow-right" size={20} color="white" />
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={() => void onFinish()}
-            disabled={isSaving}
-            style={[styles.ctaBtn, styles.ctaBtnFinish, isSaving && styles.ctaBtnDisabled]}
-          >
-            {isSaving ? (
-              <ActivityIndicator color="white" />
-            ) : (
-              <>
-                <MaterialCommunityIcons name="check-circle-outline" size={20} color="white" />
-                <Text style={styles.ctaBtnText}>Finish setup</Text>
-              </>
-            )}
-          </Pressable>
-        )}
-        <Text style={styles.ctaSubtext}>
-          {step === 1 && "You'll be able to change these later"}
-          {step === 2 && "Your calorie target updates in real time above"}
-          {step === 3 && "All set — let's start tracking!"}
-        </Text>
-      </View>
-    </View>
+      {!keyboardVisible && (
+        <View style={styles.ctaWrap}>
+          {step < TOTAL_STEPS ? (
+            <Pressable onPress={goNext} style={styles.ctaBtn}>
+              <Text style={styles.ctaBtnText}>Continue</Text>
+              <MaterialCommunityIcons name="arrow-right" size={20} color="white" />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={() => void onFinish()}
+              disabled={isSaving}
+              style={[styles.ctaBtn, styles.ctaBtnFinish, isSaving && styles.ctaBtnDisabled]}
+            >
+              {isSaving ? (
+                <ActivityIndicator color="white" />
+              ) : (
+                <>
+                  <MaterialCommunityIcons name="check-circle-outline" size={20} color="white" />
+                  <Text style={styles.ctaBtnText}>Finish setup</Text>
+                </>
+              )}
+            </Pressable>
+          )}
+          <Text style={styles.ctaSubtext}>
+            {step === 1 && "You'll be able to change these later"}
+            {step === 2 && "Your calorie target updates in real time above"}
+            {step === 3 && "All set — let's start tracking!"}
+          </Text>
+        </View>
+      )}
+    </KeyboardAvoidingView>
   );
 }
 
@@ -744,16 +795,16 @@ function SummaryItem({ label, value }: { label: string; value: string }) {
 }
 const siStyles = StyleSheet.create({
   wrap: { flex: 1, alignItems: "center" },
-  value: { fontSize: 15, fontWeight: "800", color: "#0f172a" },
-  label: { fontSize: 10, color: "#64748b", marginTop: 2, fontWeight: "500" }
+  value: { fontSize: 15, fontWeight: "800", color: colors.heading },
+  label: { fontSize: 10, color: colors.mutedText, marginTop: 2, fontWeight: "500" }
 });
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#ffffff" },
-  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, backgroundColor: "#fff" },
-  loadingText: { color: "#94a3b8", fontSize: 14 },
+  root: { flex: 1, backgroundColor: colors.surface },
+  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, backgroundColor: colors.surface },
+  loadingText: { color: colors.subtleText, fontSize: 14 },
 
   // Top bar
   topBar: {
@@ -763,13 +814,13 @@ const styles = StyleSheet.create({
     paddingTop: 56,
     paddingBottom: 12,
     gap: 12,
-    backgroundColor: "#fff"
+    backgroundColor: colors.surface
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.divider,
     alignItems: "center",
     justifyContent: "center"
   },
@@ -777,7 +828,7 @@ const styles = StyleSheet.create({
   progressWrap: { flex: 1, gap: 4 },
   progressTrack: {
     height: 6,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.divider,
     borderRadius: 99,
     overflow: "hidden"
   },
@@ -786,7 +837,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderRadius: 99
   },
-  progressLabel: { fontSize: 10, color: "#94a3b8", fontWeight: "700", textAlign: "right" },
+  progressLabel: { fontSize: 10, color: colors.subtleText, fontWeight: "700", textAlign: "right" },
   timeBadge: {
     flexDirection: "row",
     alignItems: "center",
@@ -806,7 +857,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     marginBottom: 4,
     padding: 16,
-    backgroundColor: "#0f172a",
+    backgroundColor: colors.heroSurface,
     borderRadius: 18
   },
   calorieCardLeft: { flex: 1 },
@@ -829,28 +880,31 @@ const styles = StyleSheet.create({
   // Scroll area
   scrollArea: { flex: 1 },
   scrollContent: { paddingHorizontal: 20, paddingTop: 24 },
+  scrollContentKeyboard: { paddingBottom: 16 },
+  ctaScrollSpacer: { height: 120 },
+  keyboardScrollSpacer: { height: 28 },
 
   // Field labels and errors
   fieldLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#475569",
+    color: colors.mutedText,
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 8,
     marginTop: 16
   },
   errorRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-  errorText: { fontSize: 11, color: "#be123c", fontWeight: "600" },
+  errorText: { fontSize: 11, color: colors.dangerText, fontWeight: "600" },
 
   // Unit input
   unitInputWrap: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 14,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.surfaceMuted,
     overflow: "hidden"
   },
   unitInputError: { borderColor: "#fca5a5" },
@@ -860,24 +914,24 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontSize: 18,
     fontWeight: "700",
-    color: "#0f172a"
+    color: colors.heading
   },
   unitLabel: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#94a3b8",
+    color: colors.subtleText,
     paddingHorizontal: 10
   },
   stepperCol: {
     borderLeftWidth: 1,
-    borderLeftColor: "#e2e8f0",
+    borderLeftColor: colors.borderSoft,
     width: 38
   },
   stepBtn: {
     height: 26,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#f8fafc"
+    backgroundColor: colors.surfaceMuted
   },
 
   // Step 1 – Body
@@ -892,15 +946,15 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
-    backgroundColor: "#f8fafc",
+    borderColor: colors.borderSoft,
+    backgroundColor: colors.surfaceMuted,
     gap: 5
   },
   genderCardActive: {
     borderColor: colors.primary,
     backgroundColor: `${colors.primary}10`
   },
-  genderLabel: { fontSize: 12, fontWeight: "700", color: "#64748b" },
+  genderLabel: { fontSize: 12, fontWeight: "700", color: colors.mutedText },
   genderLabelActive: { color: colors.primary },
 
   // Step 2 – Activity
@@ -912,7 +966,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: 99,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: colors.divider,
     marginRight: 8,
     borderWidth: 1.5,
     borderColor: "transparent"
@@ -921,7 +975,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderColor: colors.primary
   },
-  activityChipLabel: { fontSize: 13, fontWeight: "700", color: "#475569" },
+  activityChipLabel: { fontSize: 13, fontWeight: "700", color: colors.mutedText },
   activityChipLabelActive: { color: "white" },
   activitySubtitleWrap: {
     flexDirection: "row",
@@ -954,9 +1008,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
-  goalLabel: { fontSize: 12, fontWeight: "800", color: "#0f172a", textAlign: "center" },
+  goalLabel: { fontSize: 12, fontWeight: "800", color: colors.heading, textAlign: "center" },
   goalLabelActive: { color: "white" },
-  goalSub: { fontSize: 10, color: "#64748b", textAlign: "center", fontWeight: "500" },
+  goalSub: { fontSize: 10, color: colors.mutedText, textAlign: "center", fontWeight: "500" },
   goalSubActive: { color: "rgba(255,255,255,0.75)" },
 
   // Pace cards
@@ -966,17 +1020,17 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
-    backgroundColor: "#f8fafc",
+    borderColor: colors.borderSoft,
+    backgroundColor: colors.surfaceMuted,
     alignItems: "center",
     gap: 3
   },
   paceCardActive: { borderColor: colors.primary, backgroundColor: `${colors.primary}0f` },
-  paceLabel: { fontSize: 13, fontWeight: "800", color: "#0f172a" },
+  paceLabel: { fontSize: 13, fontWeight: "800", color: colors.heading },
   paceLabelActive: { color: colors.primary },
-  paceKg: { fontSize: 12, fontWeight: "700", color: "#64748b" },
+  paceKg: { fontSize: 12, fontWeight: "700", color: colors.mutedText },
   paceKgActive: { color: colors.primary },
-  paceDesc: { fontSize: 10, color: "#94a3b8", fontWeight: "500", textAlign: "center" },
+  paceDesc: { fontSize: 10, color: colors.subtleText, fontWeight: "500", textAlign: "center" },
   paceDescActive: { color: `${colors.primary}99` },
 
   // Step 3 – Diet
@@ -990,8 +1044,8 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
-    backgroundColor: "#f8fafc",
+    borderColor: colors.borderSoft,
+    backgroundColor: colors.surfaceMuted,
     position: "relative",
     gap: 8
   },
@@ -1002,7 +1056,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
-  dietLabel: { fontSize: 13, fontWeight: "700", color: "#0f172a" },
+  dietLabel: { fontSize: 13, fontWeight: "700", color: colors.heading },
   dietCheck: {
     position: "absolute",
     top: 10,
@@ -1018,10 +1072,10 @@ const styles = StyleSheet.create({
   summaryCard: {
     marginTop: 20,
     padding: 16,
-    backgroundColor: "#f0fdf4",
+    backgroundColor: colors.successSoft,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#bbf7d0"
+    borderColor: colors.success
   },
   summaryHeader: {
     flexDirection: "row",
@@ -1029,9 +1083,9 @@ const styles = StyleSheet.create({
     gap: 7,
     marginBottom: 12
   },
-  summaryTitle: { fontSize: 14, fontWeight: "700", color: "#15803d" },
+  summaryTitle: { fontSize: 14, fontWeight: "700", color: colors.success },
   summaryRow: { flexDirection: "row", marginBottom: 10 },
-  summaryGoalLine: { fontSize: 12, color: "#64748b", fontWeight: "500" },
+  summaryGoalLine: { fontSize: 12, color: colors.mutedText, fontWeight: "500" },
 
   // Reassurance
   reassuranceRow: {
@@ -1041,16 +1095,16 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingHorizontal: 4
   },
-  reassuranceText: { fontSize: 12, color: "#94a3b8", fontWeight: "500", flex: 1 },
+  reassuranceText: { fontSize: 12, color: colors.subtleText, fontWeight: "500", flex: 1 },
 
   // Fixed CTA
   ctaWrap: {
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 34,
-    backgroundColor: "#fff",
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
+    borderTopColor: colors.divider,
     gap: 8
   },
   ctaBtn: {
@@ -1065,5 +1119,5 @@ const styles = StyleSheet.create({
   ctaBtnFinish: { backgroundColor: "#10b981" },
   ctaBtnDisabled: { opacity: 0.5 },
   ctaBtnText: { color: "white", fontSize: 16, fontWeight: "800" },
-  ctaSubtext: { textAlign: "center", fontSize: 12, color: "#94a3b8", fontWeight: "500" }
+  ctaSubtext: { textAlign: "center", fontSize: 12, color: colors.subtleText, fontWeight: "500" }
 });

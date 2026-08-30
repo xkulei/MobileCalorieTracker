@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, StyleSheet, Text, TextInput, View } from "react-native";
 import { Link, router } from "expo-router";
 import { captureClientError } from "@/lib/monitoring";
@@ -11,6 +11,7 @@ import { colors, radius } from "@/theme/tokens";
 
 export default function ResetPasswordScreen() {
   const { session, signOut, loading } = useAuth();
+  const confirmPasswordInputRef = useRef<TextInput>(null);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -44,7 +45,7 @@ export default function ResetPasswordScreen() {
   };
 
   return (
-    <AppScreen scroll={false}>
+    <AppScreen contentContainerStyle={styles.screenContent}>
       <View style={styles.wrap}>
         <AppCard>
           <Text style={styles.title}>Create a new password</Text>
@@ -65,18 +66,23 @@ export default function ResetPasswordScreen() {
             value={password}
             onChangeText={setPassword}
             placeholder="At least 6 characters"
-            placeholderTextColor="#8ea0ba"
+            placeholderTextColor={colors.subtleText}
             secureTextEntry
+            returnKeyType="next"
+            onSubmitEditing={() => confirmPasswordInputRef.current?.focus()}
             style={styles.input}
           />
 
           <Text style={styles.label}>Confirm password</Text>
           <TextInput
+            ref={confirmPasswordInputRef}
             value={confirmPassword}
             onChangeText={setConfirmPassword}
             placeholder="Repeat password"
-            placeholderTextColor="#8ea0ba"
+            placeholderTextColor={colors.subtleText}
             secureTextEntry
+            returnKeyType="done"
+            onSubmitEditing={() => void onReset()}
             style={styles.input}
           />
 
@@ -96,10 +102,14 @@ export default function ResetPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
+  screenContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingVertical: 24
+  },
   wrap: {
     flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 16
+    justifyContent: "center"
   },
   title: {
     color: colors.text,
@@ -113,14 +123,14 @@ const styles = StyleSheet.create({
   },
   warningBox: {
     borderWidth: 1,
-    borderColor: "#fbbf24",
-    backgroundColor: "#fffbeb",
+    borderColor: colors.warning,
+    backgroundColor: colors.warningSoft,
     borderRadius: radius.md,
     padding: 10,
     marginBottom: 10
   },
   warningText: {
-    color: "#92400e",
+    color: colors.warningText,
     fontSize: 13,
     lineHeight: 18
   },
@@ -139,7 +149,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 15,
     color: colors.text,
-    backgroundColor: "#f8fbff",
+    backgroundColor: colors.input,
     marginBottom: 6
   },
   backLink: {

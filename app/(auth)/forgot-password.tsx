@@ -42,7 +42,7 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <AppScreen scroll={false}>
+    <AppScreen contentContainerStyle={styles.screenContent}>
       <View style={styles.wrap}>
         <AppCard>
           <Text style={styles.title}>Reset your password</Text>
@@ -53,10 +53,12 @@ export default function ForgotPasswordScreen() {
             value={email}
             onChangeText={setEmail}
             placeholder="you@example.com"
-            placeholderTextColor="#8ea0ba"
+            placeholderTextColor={colors.subtleText}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="done"
+            onSubmitEditing={() => void onSend()}
             style={styles.input}
           />
 
@@ -74,10 +76,14 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
+  screenContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingVertical: 24
+  },
   wrap: {
     flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 16
+    justifyContent: "center"
   },
   title: {
     color: colors.text,
@@ -103,7 +109,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 15,
     color: colors.text,
-    backgroundColor: "#f8fbff",
+    backgroundColor: colors.input,
     marginBottom: 12
   },
   backLink: {

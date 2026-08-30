@@ -29,6 +29,8 @@ import {
 import { enqueueOfflineMealLog, isLikelyOfflineError } from "@/hooks/useOfflineMealQueue";
 import { useCreateMeal, useMealsByDate } from "@/hooks/useMeals";
 import { useProfile } from "@/hooks/useProfile";
+import { useReminderPreferences, useUpdateReminderPreferences } from "@/hooks/useReminders";
+import { ensureMealNotificationPermission } from "@/lib/mealNotifications";
 import { useAds } from "@/providers/AdsProvider";
 import type { AnalyzeFoodResponse, MealItem, MealType } from "@/shared/schemas";
 import { analyzeFoodResponseSchema } from "@/shared/schemas";
@@ -98,6 +100,9 @@ export default function AddMealScreen() {
   const createTemplate = useCreateMealTemplate();
   const touchTemplate = useTouchMealTemplate();
   const lookupFoodByBarcode = useLookupFoodByBarcode();
+  const reminderPrefsQuery = useReminderPreferences();
+  const reminderPrefs = reminderPrefsQuery.data;
+  const updateReminderPrefs = useUpdateReminderPreferences();
 
   const [mealType, setMealType] = useState<MealType>("breakfast");
   const [description, setDescription] = useState("");
@@ -234,6 +239,83 @@ export default function AddMealScreen() {
     saveRequestIdRef.current = null;
   };
 
+  const promptForMealRemindersIfNeeded = (fallbackMessage: string) => {
+    if (reminderPrefs?.enabled) {
+      Alert.alert("Meal saved", fallbackMessage, [
+        {
+          text: "OK",
+          onPress: () => router.replace("/(tabs)/dashboard")
+        }
+      ]);
+      return;
+    }
+
+    Alert.alert(
+      "Meal saved",
+      `${fallbackMessage}\n\nTurn on reminders to avoid skipping meal snaps.`,
+      [
+        {
+          text: "Later",
+          style: "cancel",
+          onPress: () => router.replace("/(tabs)/dashboard")
+        },
+        {
+          text: "Turn on reminders",
+          onPress: () => {
+            void enableMealRemindersFromPrompt();
+          }
+        }
+      ]
+    );
+  };
+
+  const enableMealRemindersFromPrompt = async () => {
+    try {
+      const granted = await ensureMealNotificationPermission({ request: true });
+      if (!granted) {
+        Alert.alert(
+          "Notifications blocked",
+          "Enable notifications for this app in system settings, then turn on reminders from Profile.",
+          [
+            {
+              text: "Open Profile",
+              onPress: () => router.replace("/(tabs)/profile")
+            }
+          ]
+        );
+        return;
+      }
+
+      await updateReminderPrefs.mutateAsync({
+        enabled: true,
+        breakfast_enabled: reminderPrefs?.breakfast_enabled ?? true,
+        lunch_enabled: reminderPrefs?.lunch_enabled ?? true,
+        dinner_enabled: reminderPrefs?.dinner_enabled ?? true,
+        snack_enabled: reminderPrefs?.snack_enabled ?? false,
+        timezone_name: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+      });
+
+      Alert.alert("Reminders on", "Meal reminders are enabled. You can adjust them anytime in Profile.", [
+        {
+          text: "OK",
+          onPress: () => router.replace("/(tabs)/dashboard")
+        },
+        {
+          text: "Adjust",
+          onPress: () => router.replace("/(tabs)/profile")
+        }
+      ]);
+    } catch (error) {
+      void captureClientError(error, { screen: "add-meal", action: "enable-reminders-after-save" });
+      Alert.alert("Reminder setup failed", "Your meal was saved, but reminders could not be enabled right now.", [
+        {
+          text: "OK",
+          onPress: () => router.replace("/(tabs)/dashboard")
+        }
+      ]);
+    }
+  };
+
   const analyzeAsset = async (asset: ImagePicker.ImagePickerAsset) => {
     if (!photoAnalysisEnabled) { Alert.alert("Photo analysis disabled", "Enable EXPO_PUBLIC_ENABLE_AI_PHOTO_ANALYSIS to use this feature."); return; }
     if (!asset.base64 || !asset.mimeType) { Alert.alert("Upload failed", "Could not read selected image."); return; }
@@ -338,8 +420,7 @@ export default function AddMealScreen() {
       let message = "Your meal has been logged.";
       if (targetStatus === "just_met") message = "Your meal has been logged. Target reached for today.";
       else if (targetStatus === "over") message = `Your meal has been logged. You are ${Math.round(nextCalories - dailyGoal)} kcal over today.`;
-      Alert.alert("Meal saved", message);
-      router.replace("/(tabs)/dashboard");
+      promptForMealRemindersIfNeeded(message);
     } catch (error) {
       void captureClientError(error, { screen: "add-meal", phase: "save" });
       if (isLikelyOfflineError(error)) {
@@ -385,7 +466,7 @@ export default function AddMealScreen() {
               <MaterialCommunityIcons
                 name={mealIcons[t]}
                 size={16}
-                color={isActive ? "white" : "#64748b"}
+                color={isActive ? "white" : colors.mutedText}
               />
               <Text style={[styles.mealTypeBtnText, isActive && styles.mealTypeBtnTextActive]}>
                 {mealLabels[t]}
@@ -412,7 +493,7 @@ export default function AddMealScreen() {
           value={description}
           onChangeText={setDescription}
           placeholder="Optional note about dish or portion…"
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={colors.subtleText}
           style={styles.descriptionInput}
         />
 
@@ -472,10 +553,10 @@ export default function AddMealScreen() {
                     value={item.food_name}
                     onChangeText={(v) => updateItem(index, { food_name: v })}
                     style={styles.itemNameInput}
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor={colors.subtleText}
                   />
                   <Pressable onPress={() => removeItem(index)} style={styles.removeBtn}>
-                    <MaterialCommunityIcons name="close" size={14} color="#be123c" />
+                    <MaterialCommunityIcons name="close" size={14} color={colors.dangerText} />
                   </Pressable>
                 </View>
                 <View style={styles.macroRow}>
@@ -516,7 +597,7 @@ export default function AddMealScreen() {
           {mealTemplates.slice(0, 5).map((template) => (
             <Pressable key={template.id} onPress={() => void applyTemplate(template.id)} style={styles.listRow}>
               <View style={styles.listRowLeft}>
-                <MaterialCommunityIcons name="bookmark-outline" size={16} color="#64748b" />
+                <MaterialCommunityIcons name="bookmark-outline" size={16} color={colors.mutedText} />
                 <Text style={styles.listRowName}>{template.name}</Text>
               </View>
               <Text style={styles.listRowMeta}>
@@ -534,7 +615,7 @@ export default function AddMealScreen() {
           value={customFoodSearch}
           onChangeText={setCustomFoodSearch}
           placeholder="Search saved foods…"
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={colors.subtleText}
           style={styles.searchInput}
         />
         {customFoods.slice(0, 5).map((food) => (
@@ -560,7 +641,7 @@ export default function AddMealScreen() {
             value={barcodeInput}
             onChangeText={setBarcodeInput}
             placeholder="Enter barcode number"
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.subtleText}
             style={[styles.searchInput, { flex: 1, marginBottom: 0 }]}
           />
           <Pressable
@@ -580,7 +661,7 @@ export default function AddMealScreen() {
           value={manualName}
           onChangeText={setManualName}
           placeholder="Food name"
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={colors.subtleText}
           style={styles.searchInput}
         />
         <View style={styles.macroRow}>
@@ -599,7 +680,7 @@ export default function AddMealScreen() {
             disabled={saveCustomFood.isPending}
             style={[styles.manualBtn, styles.manualBtnSecondary]}
           >
-            <MaterialCommunityIcons name="content-save-outline" size={16} color="#64748b" />
+            <MaterialCommunityIcons name="content-save-outline" size={16} color={colors.mutedText} />
             <Text style={styles.manualBtnTextSecondary}>
               {saveCustomFood.isPending ? "Saving…" : "Save custom"}
             </Text>
@@ -616,7 +697,7 @@ export default function AddMealScreen() {
               value={templateName}
               onChangeText={setTemplateName}
               placeholder="Template name"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.subtleText}
               style={[styles.searchInput, { flex: 1, marginBottom: 0 }]}
             />
             <Pressable
@@ -686,15 +767,15 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: "800",
-    color: "#0f172a"
+    color: colors.heading
   },
   caloriePill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 99,
     paddingHorizontal: 12,
     paddingVertical: 6
@@ -716,13 +797,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 99,
     borderWidth: 1.5,
-    borderColor: "#e2e8f0",
-    backgroundColor: "#f8fafc"
+    borderColor: colors.borderSoft,
+    backgroundColor: colors.surfaceMuted
   },
   mealTypeBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#64748b"
+    color: colors.mutedText
   },
   mealTypeBtnTextActive: { color: "white" },
 
@@ -733,26 +814,26 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#e2e8f0"
+    borderColor: colors.borderSoft
   },
   photoCardText: {},
-  photoCardTitle: { fontSize: 16, fontWeight: "800", color: "#0f172a" },
-  photoCardSub: { fontSize: 12, color: "#64748b", marginTop: 2 },
+  photoCardTitle: { fontSize: 16, fontWeight: "800", color: colors.heading },
+  photoCardSub: { fontSize: 12, color: colors.mutedText, marginTop: 2 },
   descriptionInput: {
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 12,
     padding: 10,
     textAlignVertical: "top",
     minHeight: 60,
-    color: "#0f172a",
+    color: colors.heading,
     fontSize: 14,
     marginBottom: 10,
-    backgroundColor: "#f8fafc"
+    backgroundColor: colors.surfaceMuted
   },
   photoButtonRow: { flexDirection: "row", gap: 8 },
   photoCta: {
@@ -778,7 +859,7 @@ const styles = StyleSheet.create({
   },
   photoCtaOutlineText: { fontWeight: "700", fontSize: 14 },
   analyzingRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
-  analyzingText: { color: "#64748b", fontSize: 13 },
+  analyzingText: { color: colors.mutedText, fontSize: 13 },
   previewImage: { width: "100%", height: 200, borderRadius: 12, marginTop: 10 },
 
   // Items card
@@ -789,11 +870,11 @@ const styles = StyleSheet.create({
   itemCard: {
     flexDirection: "row",
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 12,
     overflow: "hidden",
     marginBottom: 8,
-    backgroundColor: "#f8fafc"
+    backgroundColor: colors.surfaceMuted
   },
   itemAccent: { width: 4 },
   itemBody: { flex: 1, padding: 10 },
@@ -801,12 +882,12 @@ const styles = StyleSheet.create({
   itemNameInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    color: "#0f172a",
-    backgroundColor: "white",
+    color: colors.heading,
+    backgroundColor: colors.surface,
     fontSize: 13,
     fontWeight: "600"
   },
@@ -814,37 +895,37 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 99,
-    backgroundColor: "#fff1f2",
+    backgroundColor: colors.dangerSoft,
     alignItems: "center",
     justifyContent: "center"
   },
   macroRow: { flexDirection: "row" },
-  miniLabel: { fontSize: 10, color: "#94a3b8", fontWeight: "700", marginBottom: 3, textTransform: "uppercase", letterSpacing: 0.3 },
+  miniLabel: { fontSize: 10, color: colors.subtleText, fontWeight: "700", marginBottom: 3, textTransform: "uppercase", letterSpacing: 0.3 },
   metricInput: {
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: 6,
-    color: "#0f172a",
+    color: colors.heading,
     fontSize: 13,
     fontWeight: "600",
-    backgroundColor: "white",
+    backgroundColor: colors.surface,
     textAlign: "center"
   },
 
   // Section cards
   sectionCard: { marginBottom: 10 },
-  sectionHeading: { fontSize: 15, fontWeight: "800", color: "#0f172a", marginBottom: 10 },
+  sectionHeading: { fontSize: 15, fontWeight: "800", color: colors.heading, marginBottom: 10 },
   searchInput: {
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 12,
-    color: "#0f172a",
+    color: colors.heading,
     fontSize: 14,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.surfaceMuted,
     marginBottom: 8
   },
   listRow: {
@@ -854,26 +935,26 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 2,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9"
+    borderBottomColor: colors.divider
   },
   listRowLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
-  listRowName: { fontSize: 13, fontWeight: "600", color: "#0f172a" },
-  listRowMeta: { fontSize: 12, color: "#94a3b8", fontWeight: "500" },
-  emptyHint: { fontSize: 12, color: "#94a3b8", fontStyle: "italic" },
+  listRowName: { fontSize: 13, fontWeight: "600", color: colors.heading },
+  listRowMeta: { fontSize: 12, color: colors.subtleText, fontWeight: "500" },
+  emptyHint: { fontSize: 12, color: colors.subtleText, fontStyle: "italic" },
 
   // Recent chips
   recentChip: {
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: colors.borderSoft,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginRight: 8,
-    backgroundColor: "#f8fafc",
+    backgroundColor: colors.surfaceMuted,
     minWidth: 90
   },
-  recentChipName: { fontSize: 12, fontWeight: "700", color: "#0f172a", maxWidth: 100 },
-  recentChipCal: { fontSize: 11, color: "#94a3b8", marginTop: 2 },
+  recentChipName: { fontSize: 12, fontWeight: "700", color: colors.heading, maxWidth: 100 },
+  recentChipCal: { fontSize: 11, color: colors.subtleText, marginTop: 2 },
 
   // Barcode
   barcodeRow: { flexDirection: "row", gap: 8, alignItems: "center" },
@@ -901,8 +982,8 @@ const styles = StyleSheet.create({
     backgroundColor: `${colors.primary}10`
   },
   manualBtnText: { fontSize: 13, fontWeight: "700", color: colors.primary },
-  manualBtnSecondary: { borderColor: "#e2e8f0", backgroundColor: "#f8fafc" },
-  manualBtnTextSecondary: { fontSize: 13, fontWeight: "700", color: "#64748b" },
+  manualBtnSecondary: { borderColor: colors.borderSoft, backgroundColor: colors.surfaceMuted },
+  manualBtnTextSecondary: { fontSize: 13, fontWeight: "700", color: colors.mutedText },
 
   // Save CTA
   saveCta: {
