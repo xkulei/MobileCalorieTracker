@@ -4,9 +4,12 @@ import { getBannerUnitId, isAdRuntimeSupported } from "@/lib/ads";
 import { useAds } from "@/providers/AdsProvider";
 import { useMonetization } from "@/hooks/useMonetization";
 import { captureClientError } from "@/lib/monitoring";
-import { colors } from "@/theme/tokens";
+import { useThemePreference } from "@/providers/ThemePreferenceProvider";
+import type { AppColors } from "@/theme/tokens";
 
 export function AdBanner() {
+  const { colors } = useThemePreference();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { isAdFree, isLoading } = useMonetization();
   const { canRequestAds, isInitializing: adsInitializing, requestNonPersonalizedAdsOnly, statusMessage } = useAds();
   const adsSupported = isAdRuntimeSupported();
@@ -102,7 +105,8 @@ export function AdBanner() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrap: {
     marginTop: 10,
     alignItems: "center"
@@ -120,4 +124,5 @@ const styles = StyleSheet.create({
     color: colors.mutedText,
     fontSize: 12
   }
-});
+  });
+}

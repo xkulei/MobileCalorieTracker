@@ -38,7 +38,8 @@ import { AppScreen } from "@/components/layout/AppScreen";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
 import { AdBanner } from "@/components/ads/AdBanner";
-import { colors, radius } from "@/theme/tokens";
+import { useThemePreference } from "@/providers/ThemePreferenceProvider";
+import { radius, type AppColors } from "@/theme/tokens";
 
 const mealTypes: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 const mealLabels: Record<MealType, string> = {
@@ -53,13 +54,6 @@ const mealIcons: Record<MealType, keyof typeof MaterialCommunityIcons.glyphMap> 
   dinner: "moon-waning-crescent",
   snack: "cookie-outline"
 };
-const mealColors: Record<MealType, string> = {
-  breakfast: "#f59e0b",
-  lunch: "#10b981",
-  dinner: "#6366f1",
-  snack: "#f43f5e"
-};
-
 const photoAnalysisEnabled = process.env.EXPO_PUBLIC_ENABLE_AI_PHOTO_ANALYSIS !== "false";
 const MAX_IMAGE_BYTES = 2_000_000;
 const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -86,6 +80,17 @@ function createClientRequestId() {
 }
 
 export default function AddMealScreen() {
+  const { colors } = useThemePreference();
+  const styles = useMemo(() => createAddMealStyles(colors), [colors]);
+  const mealColors = useMemo<Record<MealType, string>>(
+    () => ({
+      breakfast: "#b45309",
+      lunch: "#047857",
+      dinner: "#4f46e5",
+      snack: "#be123c"
+    }),
+    []
+  );
   const { type } = useLocalSearchParams<{ type?: string }>();
   const createMeal = useCreateMeal();
   const { data: profile } = useProfile();
@@ -461,14 +466,18 @@ export default function AddMealScreen() {
             <Pressable
               key={t}
               onPress={() => setMealType(t)}
-              style={[styles.mealTypeBtn, isActive && { backgroundColor: mealColors[t], borderColor: mealColors[t] }]}
+              style={[
+                styles.mealTypeBtn,
+                { borderColor: `${mealColors[t]}55`, backgroundColor: `${mealColors[t]}12` },
+                isActive && { backgroundColor: mealColors[t], borderColor: mealColors[t] }
+              ]}
             >
               <MaterialCommunityIcons
                 name={mealIcons[t]}
                 size={16}
-                color={isActive ? "white" : colors.mutedText}
+                color={isActive ? "white" : mealColors[t]}
               />
-              <Text style={[styles.mealTypeBtnText, isActive && styles.mealTypeBtnTextActive]}>
+              <Text style={[styles.mealTypeBtnText, { color: mealColors[t] }, isActive && styles.mealTypeBtnTextActive]}>
                 {mealLabels[t]}
               </Text>
             </Pressable>
@@ -560,10 +569,10 @@ export default function AddMealScreen() {
                   </Pressable>
                 </View>
                 <View style={styles.macroRow}>
-                  <MacroInput label="Cal" value={String(item.calories)} onChange={(v) => updateItem(index, { calories: parseNumber(v) })} />
-                  <MacroInput label="Protein" value={String(item.protein)} onChange={(v) => updateItem(index, { protein: parseNumber(v) })} />
-                  <MacroInput label="Carbs" value={String(item.carbs)} onChange={(v) => updateItem(index, { carbs: parseNumber(v) })} />
-                  <MacroInput label="Fat" value={String(item.fat)} onChange={(v) => updateItem(index, { fat: parseNumber(v) })} isLast />
+                  <MacroInput styles={styles} label="Cal" value={String(item.calories)} onChange={(v) => updateItem(index, { calories: parseNumber(v) })} />
+                  <MacroInput styles={styles} label="Protein" value={String(item.protein)} onChange={(v) => updateItem(index, { protein: parseNumber(v) })} />
+                  <MacroInput styles={styles} label="Carbs" value={String(item.carbs)} onChange={(v) => updateItem(index, { carbs: parseNumber(v) })} />
+                  <MacroInput styles={styles} label="Fat" value={String(item.fat)} onChange={(v) => updateItem(index, { fat: parseNumber(v) })} isLast />
                 </View>
               </View>
             </View>
@@ -665,10 +674,10 @@ export default function AddMealScreen() {
           style={styles.searchInput}
         />
         <View style={styles.macroRow}>
-          <ManualInput label="Cal" value={manualCalories} onChange={setManualCalories} />
-          <ManualInput label="Protein" value={manualProtein} onChange={setManualProtein} />
-          <ManualInput label="Carbs" value={manualCarbs} onChange={setManualCarbs} />
-          <ManualInput label="Fat" value={manualFat} onChange={setManualFat} isLast />
+          <ManualInput styles={styles} label="Cal" value={manualCalories} onChange={setManualCalories} />
+          <ManualInput styles={styles} label="Protein" value={manualProtein} onChange={setManualProtein} />
+          <ManualInput styles={styles} label="Carbs" value={manualCarbs} onChange={setManualCarbs} />
+          <ManualInput styles={styles} label="Fat" value={manualFat} onChange={setManualFat} isLast />
         </View>
         <View style={styles.manualBtnRow}>
           <Pressable onPress={addManualItem} style={styles.manualBtn}>
@@ -738,7 +747,9 @@ export default function AddMealScreen() {
   );
 }
 
-function MacroInput({ label, value, onChange, isLast = false }: { label: string; value: string; onChange: (v: string) => void; isLast?: boolean }) {
+type AddMealStyles = ReturnType<typeof createAddMealStyles>;
+
+function MacroInput({ styles, label, value, onChange, isLast = false }: { styles: AddMealStyles; label: string; value: string; onChange: (v: string) => void; isLast?: boolean }) {
   return (
     <View style={{ flex: 1, marginRight: isLast ? 0 : 6 }}>
       <Text style={styles.miniLabel}>{label}</Text>
@@ -747,7 +758,7 @@ function MacroInput({ label, value, onChange, isLast = false }: { label: string;
   );
 }
 
-function ManualInput({ label, value, onChange, isLast = false }: { label: string; value: string; onChange: (v: string) => void; isLast?: boolean }) {
+function ManualInput({ styles, label, value, onChange, isLast = false }: { styles: AddMealStyles; label: string; value: string; onChange: (v: string) => void; isLast?: boolean }) {
   return (
     <View style={{ flex: 1, marginRight: isLast ? 0 : 6 }}>
       <Text style={styles.miniLabel}>{label}</Text>
@@ -756,7 +767,8 @@ function ManualInput({ label, value, onChange, isLast = false }: { label: string
   );
 }
 
-const styles = StyleSheet.create({
+function createAddMealStyles(colors: AppColors) {
+  return StyleSheet.create({
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -997,4 +1009,5 @@ const styles = StyleSheet.create({
   },
   saveCtaDisabled: { opacity: 0.4 },
   saveCtaText: { color: "white", fontSize: 16, fontWeight: "800" }
-});
+  });
+}

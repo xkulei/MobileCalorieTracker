@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
-import * as Notifications from "expo-notifications";
 import {
+  areMealNotificationsSupported,
   cancelScheduledMealNotifications,
   configureMealNotificationHandler,
   openMealReminderNotification,
@@ -18,19 +18,33 @@ export function useMealNotificationSync() {
   );
 
   useEffect(() => {
+    if (!areMealNotificationsSupported()) return;
+
     configureMealNotificationHandler();
 
-    const lastResponse = Notifications.getLastNotificationResponse();
-    if (lastResponse?.notification) {
-      openMealReminderNotification(lastResponse.notification);
-    }
+    let isMounted = true;
+    let subscription: { remove: () => void } | null = null;
 
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      openMealReminderNotification(response.notification);
-    });
+    void import("expo-notifications")
+      .then((Notifications) => {
+        if (!isMounted) return;
+
+        const lastResponse = Notifications.getLastNotificationResponse();
+        if (lastResponse?.notification) {
+          openMealReminderNotification(lastResponse.notification);
+        }
+
+        subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+          openMealReminderNotification(response.notification);
+        });
+      })
+      .catch((error) => {
+        void captureClientError(error, { scope: "meal-notifications", action: "register-response-listener" });
+      });
 
     return () => {
-      subscription.remove();
+      isMounted = false;
+      subscription?.remove();
     };
   }, []);
 
@@ -51,4 +65,3 @@ export function useMealNotificationSync() {
     });
   }, [isLoading, preferences?.enabled, reminderSignature, reminders]);
 }
-

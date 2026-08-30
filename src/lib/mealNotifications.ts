@@ -1,7 +1,8 @@
 import { Platform } from "react-native";
-import * as Notifications from "expo-notifications";
+import Constants from "expo-constants";
 import { router } from "expo-router";
 import type { MealType } from "@/shared/schemas";
+import type * as ExpoNotifications from "expo-notifications";
 
 export type MealNotificationReminder = {
   mealType: MealType;
@@ -21,24 +22,41 @@ const mealLabels: Record<MealType, string> = {
 };
 
 let handlerConfigured = false;
+let notificationModulePromise: Promise<typeof ExpoNotifications> | null = null;
+
+export function areMealNotificationsSupported() {
+  return Constants.appOwnership !== "expo";
+}
+
+async function getNotifications() {
+  if (!areMealNotificationsSupported()) return null;
+  notificationModulePromise ??= import("expo-notifications");
+  return notificationModulePromise;
+}
 
 export function configureMealNotificationHandler() {
   if (handlerConfigured) return;
 
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-      shouldShowBanner: true,
-      shouldShowList: true
-    })
-  });
+  void getNotifications().then((Notifications) => {
+    if (!Notifications || handlerConfigured) return;
 
-  handlerConfigured = true;
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+        shouldShowBanner: true,
+        shouldShowList: true
+      })
+    });
+
+    handlerConfigured = true;
+  });
 }
 
 export async function configureMealNotificationChannel() {
   if (Platform.OS !== "android") return;
+  const Notifications = await getNotifications();
+  if (!Notifications) return;
 
   await Notifications.setNotificationChannelAsync(MEAL_REMINDER_CHANNEL_ID, {
     name: "Meal reminders",
@@ -49,7 +67,10 @@ export async function configureMealNotificationChannel() {
   });
 }
 
-function normalizePermissionStatus(status: Notifications.PermissionStatus): MealNotificationPermissionStatus {
+function normalizePermissionStatus(
+  status: ExpoNotifications.PermissionStatus,
+  Notifications: typeof ExpoNotifications
+): MealNotificationPermissionStatus {
   if (status === Notifications.PermissionStatus.GRANTED) return "granted";
   if (status === Notifications.PermissionStatus.DENIED) return "denied";
   return "undetermined";
@@ -58,14 +79,18 @@ function normalizePermissionStatus(status: Notifications.PermissionStatus): Meal
 export async function getMealNotificationPermissionStatus() {
   configureMealNotificationHandler();
   await configureMealNotificationChannel();
+  const Notifications = await getNotifications();
+  if (!Notifications) return "denied";
 
   const permissions = await Notifications.getPermissionsAsync();
-  return normalizePermissionStatus(permissions.status);
+  return normalizePermissionStatus(permissions.status, Notifications);
 }
 
 export async function ensureMealNotificationPermission(options: { request: boolean }) {
   configureMealNotificationHandler();
   await configureMealNotificationChannel();
+  const Notifications = await getNotifications();
+  if (!Notifications) return false;
 
   const existing = await Notifications.getPermissionsAsync();
   if (existing.status === Notifications.PermissionStatus.GRANTED) return true;
@@ -75,11 +100,14 @@ export async function ensureMealNotificationPermission(options: { request: boole
   return requested.status === Notifications.PermissionStatus.GRANTED;
 }
 
-function isMealReminderRequest(request: Notifications.NotificationRequest) {
+function isMealReminderRequest(request: ExpoNotifications.NotificationRequest) {
   return request.content.data?.kind === MEAL_REMINDER_KIND;
 }
 
 export async function cancelScheduledMealNotifications() {
+  const Notifications = await getNotifications();
+  if (!Notifications) return;
+
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   await Promise.all(
     scheduled
@@ -104,6 +132,8 @@ export async function scheduleMealReminderNotifications(reminders: MealNotificat
   configureMealNotificationHandler();
   await configureMealNotificationChannel();
   await cancelScheduledMealNotifications();
+  const Notifications = await getNotifications();
+  if (!Notifications) return 0;
 
   const hasPermission = await ensureMealNotificationPermission({ request: false });
   if (!hasPermission || reminders.length === 0) return 0;
@@ -138,7 +168,7 @@ export async function scheduleMealReminderNotifications(reminders: MealNotificat
   return scheduledCount;
 }
 
-export function openMealReminderNotification(notification: Notifications.Notification) {
+export function openMealReminderNotification(notification: ExpoNotifications.Notification) {
   const mealType = notification.request.content.data?.mealType;
   if (typeof mealType !== "string") return;
 
@@ -147,4 +177,3 @@ export function openMealReminderNotification(notification: Notifications.Notific
     params: { type: mealType }
   });
 }
-

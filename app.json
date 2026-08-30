@@ -3,8 +3,8 @@
     "name": "Calorie Tracker",
     "slug": "calorie-tracker",
     "scheme": "calorietracker",
-    "version": "1.0.0",
-    "orientation": "portrait",
+    "version": "1.2.0",
+    "orientation": "default",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
     "assetBundlePatterns": [
@@ -18,10 +18,11 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "permissions": [
+      "softwareKeyboardLayoutMode": "resize",
+      "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ],
-      "softwareKeyboardLayoutMode": "resize",
+      "versionCode": 3,
       "package": "com.y3vq3cz.calorietracker"
     },
     "plugins": [

@@ -71,7 +71,7 @@ function Ring({
           strokeLinecap="round"
         />
       </Svg>
-      {children ? <View style={StyleSheet.absoluteFillObject}>{children}</View> : null}
+      {children ? <View style={StyleSheet.absoluteFill}>{children}</View> : null}
     </View>
   );
 }
@@ -121,6 +121,14 @@ export default function DashboardScreen() {
   const { colors } = useThemePreference();
   const styles = useMemo(() => createDashboardStyles(colors), [colors]);
   const miniRingStyles = useMemo(() => createMiniRingStyles(colors), [colors]);
+  const macroRingTrackColors = useMemo(
+    () => ({
+      protein: colors.primarySoft,
+      carbs: colors.successSoft,
+      fat: "#fde68a"
+    }),
+    [colors.primarySoft, colors.successSoft]
+  );
   const mealBgColors = useMemo<Record<MealType, string>>(
     () => ({
       breakfast: colors.warningSoft,
@@ -278,8 +286,8 @@ export default function DashboardScreen() {
                 size={148}
                 strokeWidth={14}
                 progress={progress}
-                color={isOverGoal ? "#f87171" : "#34d399"}
-                trackColor="rgba(255,255,255,0.12)"
+                color={isOverGoal ? colors.danger : colors.success}
+                trackColor={colors.border}
               >
                 <View style={styles.heroRingCenter}>
                   <Text style={styles.heroCalories}>{totalCalories.toLocaleString()}</Text>
@@ -296,8 +304,8 @@ export default function DashboardScreen() {
                 <MiniRing
                   styles={miniRingStyles}
                   label="Protein"
-                  color="#3b82f6"
-                  bg="rgba(255,255,255,0.12)"
+                  color={colors.primary}
+                  bg={macroRingTrackColors.protein}
                   current={Math.round(totalProtein)}
                   target={macroTargets.proteinGrams}
                   pct={proteinProgress}
@@ -306,8 +314,8 @@ export default function DashboardScreen() {
                 <MiniRing
                   styles={miniRingStyles}
                   label="Carbs"
-                  color="#34d399"
-                  bg="rgba(255,255,255,0.12)"
+                  color={colors.success}
+                  bg={macroRingTrackColors.carbs}
                   current={Math.round(totalCarbs)}
                   target={macroTargets.carbsGrams}
                   pct={carbsProgress}
@@ -316,8 +324,8 @@ export default function DashboardScreen() {
                 <MiniRing
                   styles={miniRingStyles}
                   label="Fat"
-                  color="#fbbf24"
-                  bg="rgba(255,255,255,0.12)"
+                  color={colors.warning}
+                  bg={macroRingTrackColors.fat}
                   current={Math.round(totalFat)}
                   target={macroTargets.fatGrams}
                   pct={fatProgress}
@@ -340,9 +348,11 @@ export default function DashboardScreen() {
               <View style={[styles.chipIcon, { backgroundColor: colors.warningSoft }]}>
                 <MaterialCommunityIcons name="fire" size={16} color="#f97316" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
               </View>
-              <View>
+              <View style={styles.chipText}>
                 <Text style={styles.chipValue}>{completeDayStreakQuery.isLoading ? "—" : completeDayStreak}</Text>
-                <Text style={styles.chipLabel}>{streakQuery.isLoading ? "Day streak" : `Streak · any-log ${streak}d`}</Text>
+                <Text style={styles.chipLabel} numberOfLines={1} ellipsizeMode="tail">
+                  {streakQuery.isLoading ? "Day streak" : `Any-log ${streak}d`}
+                </Text>
               </View>
             </View>
 
@@ -350,11 +360,11 @@ export default function DashboardScreen() {
               <View style={[styles.chipIcon, { backgroundColor: colors.primarySoft }]}>
                 <MaterialCommunityIcons name="chart-line" size={16} color="#6366f1" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
               </View>
-              <View>
+              <View style={styles.chipText}>
                 <Text style={styles.chipValue}>{weeklyScoreUnavailable ? "—" : `${weeklyAdherence.adherenceScore}%`}</Text>
-                <Text style={styles.chipLabel}>
+                <Text style={styles.chipLabel} numberOfLines={1} ellipsizeMode="tail">
                   {weeklyScoreUnavailable
-                    ? "Weekly score unavailable"
+                    ? "Unavailable"
                     : weeklyAdherence.trackedDays
                     ? `${weeklyAdherence.averageDelta >= 0 ? "+" : ""}${weeklyAdherence.averageDelta} avg`
                     : "Log more days"}
@@ -366,9 +376,9 @@ export default function DashboardScreen() {
               <View style={[styles.chipIcon, { backgroundColor: colors.successSoft }]}>
                 <MaterialCommunityIcons name="target" size={16} color="#10b981" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
               </View>
-              <View>
+              <View style={styles.chipText}>
                 <Text style={styles.chipValue}>{macroAdherence}%</Text>
-                <Text style={styles.chipLabel}>{macroFitSub}</Text>
+                <Text style={styles.chipLabel} numberOfLines={1} ellipsizeMode="tail">{macroFitSub}</Text>
               </View>
             </View>
           </View>
@@ -493,11 +503,19 @@ function getTimeGreeting(reference: Date) {
 
 function createMiniRingStyles(colors: AppColors) {
   return StyleSheet.create({
-    wrap: { alignItems: "center", width: 68 },
+    wrap: {
+      alignItems: "center",
+      width: 72,
+      paddingVertical: 6,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.borderSoft
+    },
     ringCenter: { flex: 1, alignItems: "center", justifyContent: "center" },
     ringPct: { fontSize: 12, fontWeight: "800" },
-    label: { fontSize: 11, fontWeight: "700", color: "rgba(255,255,255,0.85)", marginTop: 6 },
-    values: { fontSize: 10, color: "rgba(255,255,255,0.5)", fontWeight: "600", marginTop: 1 },
+    label: { fontSize: 11, fontWeight: "700", color: colors.subtleText, marginTop: 6 },
+    values: { fontSize: 10, color: colors.mutedText, fontWeight: "600", marginTop: 1 },
     valuesUnit: { fontSize: 10 }
   });
 }
@@ -522,28 +540,30 @@ function createDashboardStyles(colors: AppColors) {
       alignItems: "center",
       minWidth: 52
     },
-    dateChipDay: { color: "rgba(255,255,255,0.75)", fontSize: 10, fontWeight: "700", letterSpacing: 0.5, textTransform: "uppercase" },
-    dateChipDate: { color: "white", fontSize: 20, fontWeight: "800", lineHeight: 24 },
+    dateChipDay: { color: colors.inverseText, fontSize: 10, fontWeight: "700", letterSpacing: 0.5, textTransform: "uppercase" },
+    dateChipDate: { color: colors.inverseText, fontSize: 20, fontWeight: "800", lineHeight: 24 },
     loadingWrap: { paddingVertical: 60, alignItems: "center", gap: 12 },
     loadingText: { color: colors.subtleText, fontSize: 14 },
 
     // Hero
     heroCard: {
-      backgroundColor: colors.heroSurface,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
       borderRadius: 28,
       padding: 20,
       marginBottom: 14
     },
     heroTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     heroRingCenter: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3 },
-    heroCalories: { color: "white", fontSize: 26, fontWeight: "900" },
-    heroGoal: { color: "rgba(255,255,255,0.45)", fontSize: 11, fontWeight: "600" },
+    heroCalories: { color: colors.heading, fontSize: 26, fontWeight: "900" },
+    heroGoal: { color: colors.mutedText, fontSize: 11, fontWeight: "600" },
     heroBadge: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4, marginTop: 4 },
-    heroBadgeUnder: { backgroundColor: "rgba(16,185,129,0.18)" },
-    heroBadgeOver: { backgroundColor: "rgba(239,68,68,0.18)" },
+    heroBadgeUnder: { backgroundColor: colors.successSoft },
+    heroBadgeOver: { backgroundColor: colors.dangerSoft },
     heroBadgeText: { fontSize: 10, fontWeight: "800" },
-    heroBadgeTextUnder: { color: "#34d399" },
-    heroBadgeTextOver: { color: "#f87171" },
+    heroBadgeTextUnder: { color: colors.success },
+    heroBadgeTextOver: { color: colors.danger },
     heroMiniRings: { gap: 14, alignItems: "center" },
     suggestionRow: {
       flexDirection: "row",
@@ -552,9 +572,9 @@ function createDashboardStyles(colors: AppColors) {
       marginTop: 16,
       paddingTop: 14,
       borderTopWidth: 1,
-      borderTopColor: "rgba(255,255,255,0.1)"
+      borderTopColor: colors.divider
     },
-    suggestionText: { flex: 1, fontSize: 12, color: "rgba(255,255,255,0.85)", fontWeight: "600", lineHeight: 17 },
+    suggestionText: { flex: 1, fontSize: 12, color: colors.subtleText, fontWeight: "600", lineHeight: 17 },
 
     // Stat chip strip
     chipRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
@@ -571,8 +591,9 @@ function createDashboardStyles(colors: AppColors) {
       borderColor: colors.borderSoft
     },
     chipIcon: { width: 30, height: 30, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+    chipText: { flex: 1, minWidth: 0 },
     chipValue: { fontSize: 15, fontWeight: "800", color: colors.heading },
-    chipLabel: { fontSize: 9, color: colors.subtleText, fontWeight: "600", marginTop: 1, maxWidth: 78 },
+    chipLabel: { fontSize: 9, color: colors.subtleText, fontWeight: "600", marginTop: 1 },
 
     // Reminders
     reminderCard: { marginBottom: 14, backgroundColor: colors.primarySoft, borderRadius: 20 },
@@ -601,7 +622,7 @@ function createDashboardStyles(colors: AppColors) {
       justifyContent: "center"
     },
     timelineDotEmpty: { backgroundColor: "transparent", borderWidth: 1.5, borderColor: colors.borderSoft },
-    timelineLine: { flex: 1, width: 2, backgroundColor: colors.divider, marginVertical: 4, borderRadius: 1 },
+    timelineLine: { flex: 1, width: 2, backgroundColor: colors.border, marginVertical: 4, borderRadius: 1 },
     timelineCardWrap: { flex: 1, marginLeft: 10, marginBottom: 14 },
     mealCardPressed: { opacity: 0.9 },
     timelineCard: { borderRadius: 18, padding: 14 },

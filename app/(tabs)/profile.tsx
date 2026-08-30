@@ -339,16 +339,16 @@ export default function ProfileScreen() {
         {/* Macro preview */}
         <View style={styles.macroPillRow}>
           <View style={[styles.macroPill, { backgroundColor: colors.primarySoft }]}>
-            <Text style={[styles.macroPillLabel, { color: "#1d4ed8" }]}>P</Text>
-            <Text style={[styles.macroPillValue, { color: "#1d4ed8" }]}>{macroTargets.proteinGrams}g</Text>
+            <Text style={[styles.macroPillLabel, { color: colors.mutedText }]}>P</Text>
+            <Text style={[styles.macroPillValue, { color: colors.heading }]}>{macroTargets.proteinGrams}g</Text>
           </View>
           <View style={[styles.macroPill, { backgroundColor: colors.successSoft }]}>
-            <Text style={[styles.macroPillLabel, { color: "#065f46" }]}>C</Text>
-            <Text style={[styles.macroPillValue, { color: "#065f46" }]}>{macroTargets.carbsGrams}g</Text>
+            <Text style={[styles.macroPillLabel, { color: colors.mutedText }]}>C</Text>
+            <Text style={[styles.macroPillValue, { color: colors.heading }]}>{macroTargets.carbsGrams}g</Text>
           </View>
           <View style={[styles.macroPill, { backgroundColor: colors.warningSoft }]}>
-            <Text style={[styles.macroPillLabel, { color: "#92400e" }]}>F</Text>
-            <Text style={[styles.macroPillValue, { color: "#92400e" }]}>{macroTargets.fatGrams}g</Text>
+            <Text style={[styles.macroPillLabel, { color: colors.mutedText }]}>F</Text>
+            <Text style={[styles.macroPillValue, { color: colors.heading }]}>{macroTargets.fatGrams}g</Text>
           </View>
           <Text style={styles.macroPillHint}>Estimated daily macros</Text>
         </View>

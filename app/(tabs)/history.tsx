@@ -20,16 +20,21 @@ import { AppScreen } from "@/components/layout/AppScreen";
 import { AppCard } from "@/components/ui/AppCard";
 import { AdBanner } from "@/components/ads/AdBanner";
 import { LoadFailureCard } from "@/components/ui/LoadFailureCard";
-import { colors, radius } from "@/theme/tokens";
-
-const mealTypeColors: Record<string, string> = {
-  breakfast: "#f59e0b",
-  lunch: "#10b981",
-  dinner: "#6366f1",
-  snack: "#f43f5e"
-};
+import { useThemePreference } from "@/providers/ThemePreferenceProvider";
+import { radius, type AppColors } from "@/theme/tokens";
 
 export default function HistoryScreen() {
+  const { colors } = useThemePreference();
+  const styles = useMemo(() => createHistoryStyles(colors), [colors]);
+  const mealTypeColors = useMemo(
+    () => ({
+      breakfast: colors.primary,
+      lunch: colors.success,
+      dinner: colors.primary,
+      snack: colors.danger
+    }),
+    [colors]
+  );
   const today = new Date();
   const todayKey = formatDateKey(today);
 
@@ -212,10 +217,10 @@ export default function HistoryScreen() {
         {!mealsQuery.isLoading && (
           <>
             <View style={styles.totalsRow}>
-              <TotalCell label="Calories" value={totals.calories.toLocaleString()} unit="kcal" highlight />
-              <TotalCell label="Protein" value={`${Math.round(totals.protein)}`} unit="g" />
-              <TotalCell label="Carbs" value={`${Math.round(totals.carbs)}`} unit="g" />
-              <TotalCell label="Fat" value={`${Math.round(totals.fat)}`} unit="g" isLast />
+              <TotalCell styles={styles} label="Calories" value={totals.calories.toLocaleString()} unit="kcal" highlight />
+              <TotalCell styles={styles} label="Protein" value={`${Math.round(totals.protein)}`} unit="g" />
+              <TotalCell styles={styles} label="Carbs" value={`${Math.round(totals.carbs)}`} unit="g" />
+              <TotalCell styles={styles} label="Fat" value={`${Math.round(totals.fat)}`} unit="g" isLast />
             </View>
 
             {totals.calories > 0 && (
@@ -308,14 +313,14 @@ export default function HistoryScreen() {
             </View>
             {profile?.target_weight_kg && (
               <View style={[styles.weightMetaBadge, { backgroundColor: colors.successSoft }]}>
-                <Text style={[styles.weightMetaValue, { color: "#10b981" }]}>{profile.target_weight_kg}</Text>
-                <Text style={[styles.weightMetaUnit, { color: "#059669" }]}>kg target</Text>
+                <Text style={[styles.weightMetaValue, { color: colors.primary }]}>{profile.target_weight_kg}</Text>
+                <Text style={[styles.weightMetaUnit, { color: colors.mutedText }]}>kg target</Text>
               </View>
             )}
             {goalEta && (
               <View style={[styles.weightMetaBadge, { backgroundColor: colors.primarySoft }]}>
-                <Text style={[styles.weightMetaValue, { color: "#6366f1", fontSize: 13 }]}>{goalEta}</Text>
-                <Text style={[styles.weightMetaUnit, { color: "#6366f1" }]}>ETA</Text>
+                <Text style={[styles.weightMetaValue, { color: colors.primary, fontSize: 13 }]}>{goalEta}</Text>
+                <Text style={[styles.weightMetaUnit, { color: colors.mutedText }]}>ETA</Text>
               </View>
             )}
           </View>
@@ -333,7 +338,7 @@ export default function HistoryScreen() {
               const barHeight = 20 + normalized * 80;
               return (
                 <View key={entry.date} style={styles.barColumn}>
-                  <View style={[styles.bar, { height: barHeight, backgroundColor: "#a5b4fc" }]} />
+                  <View style={[styles.bar, { height: barHeight, backgroundColor: colors.successSoft }]} />
                   <Text style={styles.barLabel}>{entry.date.slice(8)}</Text>
                 </View>
               );
@@ -393,17 +398,17 @@ export default function HistoryScreen() {
                   <View style={styles.macroPills}>
                     {meal.total_protein ? (
                       <View style={[styles.macroPill, { backgroundColor: colors.primarySoft }]}>
-                        <Text style={[styles.macroPillText, { color: "#1d4ed8" }]}>P {Math.round(meal.total_protein)}g</Text>
+                        <Text style={[styles.macroPillText, { color: colors.mutedText }]}>P {Math.round(meal.total_protein)}g</Text>
                       </View>
                     ) : null}
                     {meal.total_carbs ? (
                       <View style={[styles.macroPill, { backgroundColor: colors.successSoft }]}>
-                        <Text style={[styles.macroPillText, { color: "#065f46" }]}>C {Math.round(meal.total_carbs)}g</Text>
+                        <Text style={[styles.macroPillText, { color: colors.mutedText }]}>C {Math.round(meal.total_carbs)}g</Text>
                       </View>
                     ) : null}
                     {meal.total_fat ? (
                       <View style={[styles.macroPill, { backgroundColor: colors.warningSoft }]}>
-                        <Text style={[styles.macroPillText, { color: "#92400e" }]}>F {Math.round(meal.total_fat)}g</Text>
+                        <Text style={[styles.macroPillText, { color: colors.mutedText }]}>F {Math.round(meal.total_fat)}g</Text>
                       </View>
                     ) : null}
                   </View>
@@ -426,7 +431,9 @@ export default function HistoryScreen() {
   );
 }
 
-function TotalCell({ label, value, unit, highlight = false, isLast = false }: { label: string; value: string; unit: string; highlight?: boolean; isLast?: boolean }) {
+type HistoryStyles = ReturnType<typeof createHistoryStyles>;
+
+function TotalCell({ styles, label, value, unit, highlight = false, isLast = false }: { styles: HistoryStyles; label: string; value: string; unit: string; highlight?: boolean; isLast?: boolean }) {
   return (
     <View style={[styles.totalCell, !isLast && styles.totalCellBorder]}>
       <Text style={[styles.totalValue, highlight && styles.totalValueHighlight]}>{value}</Text>
@@ -436,7 +443,8 @@ function TotalCell({ label, value, unit, highlight = false, isLast = false }: { 
   );
 }
 
-const styles = StyleSheet.create({
+function createHistoryStyles(colors: AppColors) {
+  return StyleSheet.create({
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -501,13 +509,13 @@ const styles = StyleSheet.create({
   },
   dateChipActive: { backgroundColor: colors.primary },
   dateChipDay: { fontSize: 10, color: colors.subtleText, fontWeight: "700", textTransform: "uppercase" },
-  dateChipDayActive: { color: "rgba(255,255,255,0.75)" },
+  dateChipDayActive: { color: colors.inverseText },
   dateChipNum: { fontSize: 16, color: colors.heading, fontWeight: "800" },
   dateChipNumActive: { color: "white" },
   dateChipDot: { width: 5, height: 5, borderRadius: 99, marginTop: 2 },
-  dateChipDotFilled: { backgroundColor: "#10b981" },
+  dateChipDotFilled: { backgroundColor: colors.primary },
   dateChipDotEmpty: { backgroundColor: colors.borderSoft },
-  dateChipDotActive: { backgroundColor: "rgba(255,255,255,0.6)" },
+  dateChipDotActive: { backgroundColor: colors.inverseText },
 
   // Totals card
   totalsCard: { marginBottom: 12 },
@@ -547,14 +555,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderRadius: 99
   },
-  dayProgressOver: { backgroundColor: "#f87171" },
+  dayProgressOver: { backgroundColor: colors.dangerSoft },
   dayProgressGoalLine: {
     position: "absolute",
     right: 0,
     top: 0,
     bottom: 0,
     width: 2,
-    backgroundColor: "rgba(0,0,0,0.1)"
+    backgroundColor: colors.overlay
   },
   dayProgressLabels: {
     flexDirection: "row",
@@ -597,11 +605,11 @@ const styles = StyleSheet.create({
   bar: {
     width: "100%",
     borderRadius: 4,
-    backgroundColor: "#bfdbfe",
+    backgroundColor: colors.borderSoft,
     maxWidth: 18
   },
   barSelected: { backgroundColor: colors.primary },
-  barOver: { backgroundColor: "#fca5a5" },
+  barOver: { backgroundColor: colors.dangerSoft },
   barLabel: { fontSize: 9, color: colors.subtleText, marginTop: 4, fontWeight: "500" },
   barLabelSelected: { color: colors.primary, fontWeight: "700" },
 
@@ -684,4 +692,5 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     textAlign: "center"
   }
-});
+  });
+}

@@ -7,6 +7,7 @@ import {
   calculateWeeklyAdherence,
   clampToQuietHours
 } from "../../src/lib/nutritionInsights";
+import { formatDateKey, subDays } from "../../src/lib/date";
 
 test("weekly adherence score decreases when average delta is high", () => {
   const metrics = calculateWeeklyAdherence(
@@ -22,14 +23,19 @@ test("weekly adherence score decreases when average delta is high", () => {
 });
 
 test("complete-day streak counts only days with breakfast/lunch/dinner", () => {
+  const today = new Date();
+  const todayKey = formatDateKey(today);
+  const yesterdayKey = formatDateKey(subDays(today, 1));
+  const twoDaysAgoKey = formatDateKey(subDays(today, 2));
+
   const streak = calculateCompleteDayStreakFromMeals([
-    { date: "2026-03-06", meal_type: "breakfast" },
-    { date: "2026-03-06", meal_type: "lunch" },
-    { date: "2026-03-06", meal_type: "dinner" },
-    { date: "2026-03-05", meal_type: "breakfast" },
-    { date: "2026-03-05", meal_type: "lunch" },
-    { date: "2026-03-05", meal_type: "dinner" },
-    { date: "2026-03-04", meal_type: "breakfast" }
+    { date: todayKey, meal_type: "breakfast" },
+    { date: todayKey, meal_type: "lunch" },
+    { date: todayKey, meal_type: "dinner" },
+    { date: yesterdayKey, meal_type: "breakfast" },
+    { date: yesterdayKey, meal_type: "lunch" },
+    { date: yesterdayKey, meal_type: "dinner" },
+    { date: twoDaysAgoKey, meal_type: "breakfast" }
   ]);
 
   assert.equal(streak, 2);
