@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import type { MealType } from "@/shared/schemas";
@@ -9,7 +9,7 @@ export type MealNotificationReminder = {
   time: string;
 };
 
-export type MealNotificationPermissionStatus = "granted" | "denied" | "undetermined";
+export type MealNotificationPermissionStatus = "granted" | "denied" | "blocked" | "undetermined";
 
 const MEAL_REMINDER_CHANNEL_ID = "meal-reminders";
 const MEAL_REMINDER_KIND = "meal-reminder";
@@ -68,11 +68,12 @@ export async function configureMealNotificationChannel() {
 }
 
 function normalizePermissionStatus(
-  status: ExpoNotifications.PermissionStatus,
+  permissions: ExpoNotifications.NotificationPermissionsStatus,
   Notifications: typeof ExpoNotifications
 ): MealNotificationPermissionStatus {
+  const { status } = permissions;
   if (status === Notifications.PermissionStatus.GRANTED) return "granted";
-  if (status === Notifications.PermissionStatus.DENIED) return "denied";
+  if (status === Notifications.PermissionStatus.DENIED) return permissions.canAskAgain ? "denied" : "blocked";
   return "undetermined";
 }
 
@@ -83,7 +84,20 @@ export async function getMealNotificationPermissionStatus() {
   if (!Notifications) return "denied";
 
   const permissions = await Notifications.getPermissionsAsync();
-  return normalizePermissionStatus(permissions.status, Notifications);
+  return normalizePermissionStatus(permissions, Notifications);
+}
+
+export async function requestMealNotificationPermissionStatus() {
+  configureMealNotificationHandler();
+  await configureMealNotificationChannel();
+  const Notifications = await getNotifications();
+  if (!Notifications) return "denied";
+
+  const existing = await Notifications.getPermissionsAsync();
+  if (existing.status === Notifications.PermissionStatus.GRANTED) return "granted";
+
+  const requested = await Notifications.requestPermissionsAsync();
+  return normalizePermissionStatus(requested, Notifications);
 }
 
 export async function ensureMealNotificationPermission(options: { request: boolean }) {
@@ -96,8 +110,12 @@ export async function ensureMealNotificationPermission(options: { request: boole
   if (existing.status === Notifications.PermissionStatus.GRANTED) return true;
   if (!options.request) return false;
 
-  const requested = await Notifications.requestPermissionsAsync();
-  return requested.status === Notifications.PermissionStatus.GRANTED;
+  const requested = await requestMealNotificationPermissionStatus();
+  return requested === "granted";
+}
+
+export async function openMealNotificationSettings() {
+  await Linking.openSettings();
 }
 
 function isMealReminderRequest(request: ExpoNotifications.NotificationRequest) {

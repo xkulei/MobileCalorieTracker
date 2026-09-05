@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
   calculateDailyMacroTargets,
@@ -17,8 +17,9 @@ import { formatDateKey } from "@/lib/date";
 import { validateProfileWriteInput } from "@/lib/flowValidation";
 import {
   cancelScheduledMealNotifications,
-  ensureMealNotificationPermission,
   getMealNotificationPermissionStatus,
+  openMealNotificationSettings,
+  requestMealNotificationPermissionStatus,
   type MealNotificationPermissionStatus
 } from "@/lib/mealNotifications";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -77,6 +78,8 @@ export default function ProfileScreen() {
   const [dinnerReminderEnabled, setDinnerReminderEnabled] = useState(true);
   const [snackReminderEnabled, setSnackReminderEnabled] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<MealNotificationPermissionStatus>("undetermined");
+  const [notificationPermissionLoading, setNotificationPermissionLoading] = useState(true);
+  const [notificationPermissionUpdating, setNotificationPermissionUpdating] = useState(false);
 
   const parsedGoal = Number.parseInt(calorieGoal, 10);
   const previewGoal = Number.isFinite(parsedGoal) ? parsedGoal : profile?.daily_calorie_goal ?? 2000;
@@ -112,21 +115,31 @@ export default function ProfileScreen() {
     setSnackReminderEnabled(reminderPrefs.snack_enabled);
   }, [reminderPrefs]);
 
-  useEffect(() => {
-    let isMounted = true;
+  const refreshNotificationPermission = useCallback(async () => {
+    try {
+      setNotificationPermissionLoading(true);
+      const status = await getMealNotificationPermissionStatus();
+      setNotificationPermission(status);
+    } catch (error) {
+      void captureClientError(error, { screen: "profile", action: "read-notification-permission" });
+    } finally {
+      setNotificationPermissionLoading(false);
+    }
+  }, []);
 
-    void getMealNotificationPermissionStatus()
-      .then((status) => {
-        if (isMounted) setNotificationPermission(status);
-      })
-      .catch((error) => {
-        void captureClientError(error, { screen: "profile", action: "read-notification-permission" });
-      });
+  useEffect(() => {
+    void refreshNotificationPermission();
+  }, [refreshNotificationPermission]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") void refreshNotificationPermission();
+    });
 
     return () => {
-      isMounted = false;
+      subscription.remove();
     };
-  }, []);
+  }, [refreshNotificationPermission]);
 
   const isRefreshing = profileQuery.isRefetching || reminderPrefsQuery.isRefetching;
   const handleRefresh = useCallback(() => {
@@ -157,6 +170,7 @@ export default function ProfileScreen() {
 
     try {
       let notificationWarning: string | null = null;
+      const effectiveRemindersEnabled = remindersEnabled && notificationPermission === "granted";
 
       await updateProfile.mutateAsync({
         display_name: displayName.trim(),
@@ -169,7 +183,7 @@ export default function ProfileScreen() {
       });
 
       await updateReminderPrefs.mutateAsync({
-        enabled: remindersEnabled,
+        enabled: effectiveRemindersEnabled,
         quiet_hours_start: quietStart,
         quiet_hours_end: quietEnd,
         timezone_name: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
@@ -179,15 +193,13 @@ export default function ProfileScreen() {
         snack_enabled: snackReminderEnabled
       });
 
-      if (remindersEnabled) {
-        const granted = await ensureMealNotificationPermission({ request: true });
-        setNotificationPermission(granted ? "granted" : "denied");
-        if (!granted) {
+      if (!effectiveRemindersEnabled) {
+        setRemindersEnabled(false);
+        await cancelScheduledMealNotifications();
+        if (remindersEnabled && notificationPermission === "blocked") {
           notificationWarning =
             "Profile saved, but notifications are blocked for this app. Enable notifications in system settings to receive meal reminders.";
         }
-      } else {
-        await cancelScheduledMealNotifications();
       }
 
       if (isWeightCheckinValid) {
@@ -245,6 +257,64 @@ export default function ProfileScreen() {
     }
   };
 
+  const openNotificationSettingsPrompt = () => {
+    Alert.alert(
+      "Notifications blocked",
+      "Notifications are blocked for this app. Open device settings and allow notifications to receive meal reminders.",
+      [
+        { text: "Not now", style: "cancel" },
+        {
+          text: "Open Settings",
+          onPress: () => {
+            void openMealNotificationSettings().catch((error) => {
+              void captureClientError(error, { screen: "profile", action: "open-notification-settings" });
+            });
+          }
+        }
+      ]
+    );
+  };
+
+  const onToggleMealReminders = async () => {
+    if (notificationPermissionLoading || notificationPermissionUpdating) return;
+
+    if (remindersEnabled && notificationPermission === "granted") {
+      setRemindersEnabled(false);
+      return;
+    }
+
+    if (notificationPermission === "blocked") {
+      openNotificationSettingsPrompt();
+      return;
+    }
+
+    try {
+      setNotificationPermissionUpdating(true);
+      const status =
+        notificationPermission === "granted"
+          ? "granted"
+          : await requestMealNotificationPermissionStatus();
+
+      setNotificationPermission(status);
+      if (status === "granted") {
+        setRemindersEnabled(true);
+        return;
+      }
+
+      if (status === "blocked") {
+        openNotificationSettingsPrompt();
+        return;
+      }
+
+      Alert.alert("Notifications not enabled", "Meal reminders need notification permission before they can be turned on.");
+    } catch (error) {
+      void captureClientError(error, { screen: "profile", action: "toggle-meal-reminders" });
+      Alert.alert("Notifications unavailable", "Could not update notification permission right now.");
+    } finally {
+      setNotificationPermissionUpdating(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <AppScreen scroll={false}>
@@ -257,6 +327,24 @@ export default function ProfileScreen() {
   }
 
   const initials = (displayName || user?.email || "?").slice(0, 2).toUpperCase();
+  const notificationToggleDisabled = notificationPermissionLoading || notificationPermissionUpdating;
+  const saveDisabled = updateProfile.isPending || updateReminderPrefs.isPending || notificationToggleDisabled;
+  const notificationToggleHint = notificationPermissionLoading
+    ? "Checking device notification permission"
+    : notificationPermission === "granted"
+      ? "Get nudged to log your meals on time"
+      : notificationPermission === "blocked"
+        ? "Device notifications are blocked"
+        : "Permission will be requested before reminders turn on";
+  const notificationStatusText = notificationPermissionLoading
+    ? "Checking device notification permission…"
+    : notificationPermission === "granted"
+      ? "Device notifications are enabled"
+      : notificationPermission === "blocked"
+        ? "Device notifications are blocked in system settings"
+        : notificationPermission === "denied"
+          ? "Device notifications are not enabled"
+          : "Device permission has not been requested";
   if (profileQuery.isError && !profile) {
     return (
       <AppScreen>
@@ -460,24 +548,28 @@ export default function ProfileScreen() {
 
         <Toggle
           label="Meal reminders"
-          hint="Get nudged to log your meals on time"
-          value={remindersEnabled}
-          onToggle={() => setRemindersEnabled((prev) => !prev)}
+          hint={notificationToggleHint}
+          value={remindersEnabled && notificationPermission === "granted"}
+          onToggle={() => void onToggleMealReminders()}
+          disabled={notificationToggleDisabled}
         />
 
         <View style={styles.notificationStatusRow}>
-          <MaterialCommunityIcons
-            name={notificationPermission === "granted" ? "bell-check-outline" : "bell-alert-outline"}
-            size={16}
-            color={notificationPermission === "granted" ? colors.success : colors.danger}
-          />
-          <Text style={styles.notificationStatusText}>
-            {notificationPermission === "granted"
-              ? "Device notifications are enabled"
-              : notificationPermission === "denied"
-                ? "Device notifications are blocked"
-                : "Device permission will be requested when you save"}
-          </Text>
+          {notificationPermissionLoading ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <MaterialCommunityIcons
+              name={notificationPermission === "granted" ? "bell-check-outline" : "bell-alert-outline"}
+              size={16}
+              color={notificationPermission === "granted" ? colors.success : colors.danger}
+            />
+          )}
+          <Text style={styles.notificationStatusText}>{notificationStatusText}</Text>
+          {notificationPermission === "blocked" && !notificationPermissionLoading && (
+            <Pressable onPress={openNotificationSettingsPrompt} style={styles.settingsLink}>
+              <Text style={styles.settingsLinkText}>Settings</Text>
+            </Pressable>
+          )}
         </View>
 
         <FieldLabel>Meals</FieldLabel>
@@ -487,28 +579,28 @@ export default function ProfileScreen() {
             label="Breakfast"
             selected={breakfastReminderEnabled}
             onPress={() => setBreakfastReminderEnabled((prev) => !prev)}
-            disabled={!remindersEnabled}
+            disabled={!remindersEnabled || notificationPermission !== "granted"}
           />
           <ReminderMealChip
             icon="white-balance-sunny"
             label="Lunch"
             selected={lunchReminderEnabled}
             onPress={() => setLunchReminderEnabled((prev) => !prev)}
-            disabled={!remindersEnabled}
+            disabled={!remindersEnabled || notificationPermission !== "granted"}
           />
           <ReminderMealChip
             icon="moon-waning-crescent"
             label="Dinner"
             selected={dinnerReminderEnabled}
             onPress={() => setDinnerReminderEnabled((prev) => !prev)}
-            disabled={!remindersEnabled}
+            disabled={!remindersEnabled || notificationPermission !== "granted"}
           />
           <ReminderMealChip
             icon="cookie-outline"
             label="Snack"
             selected={snackReminderEnabled}
             onPress={() => setSnackReminderEnabled((prev) => !prev)}
-            disabled={!remindersEnabled}
+            disabled={!remindersEnabled || notificationPermission !== "granted"}
           />
         </View>
 
@@ -543,10 +635,10 @@ export default function ProfileScreen() {
       {/* Save button */}
       <Pressable
         onPress={() => void onSave()}
-        disabled={updateProfile.isPending}
-        style={[styles.saveCta, updateProfile.isPending && styles.saveCtaDisabled]}
+        disabled={saveDisabled}
+        style={[styles.saveCta, saveDisabled && styles.saveCtaDisabled]}
       >
-        {updateProfile.isPending ? (
+        {updateProfile.isPending || updateReminderPrefs.isPending ? (
           <ActivityIndicator color="white" />
         ) : (
           <>
@@ -603,12 +695,24 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
   return <Text style={styles.fieldLabel}>{children}</Text>;
 }
 
-function Toggle({ label, hint, value, onToggle }: { label: string; hint?: string; value: boolean; onToggle: () => void }) {
+function Toggle({
+  label,
+  hint,
+  value,
+  disabled,
+  onToggle
+}: {
+  label: string;
+  hint?: string;
+  value: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
   const { colors } = useThemePreference();
   const styles = useMemo(() => createProfileStyles(colors), [colors]);
 
   return (
-    <Pressable onPress={onToggle} style={styles.toggleRow}>
+    <Pressable onPress={onToggle} disabled={disabled} style={[styles.toggleRow, disabled && styles.toggleRowDisabled]}>
       <View style={styles.toggleLeft}>
         <Text style={styles.toggleLabel}>{label}</Text>
         {hint && <Text style={styles.toggleHint}>{hint}</Text>}
@@ -806,6 +910,9 @@ function createProfileStyles(colors: AppColors) {
     borderColor: colors.borderSoft,
     marginBottom: 4
   },
+  toggleRowDisabled: {
+    opacity: 0.65
+  },
   toggleLeft: { flex: 1, marginRight: 12 },
   toggleLabel: { fontSize: 14, fontWeight: "600", color: colors.heading },
   toggleHint: { fontSize: 11, color: colors.subtleText, marginTop: 2 },
@@ -842,6 +949,17 @@ function createProfileStyles(colors: AppColors) {
     color: colors.mutedText,
     fontSize: 12,
     fontWeight: "600"
+  },
+  settingsLink: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.divider
+  },
+  settingsLinkText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: "800"
   },
   reminderMealGrid: {
     flexDirection: "row",

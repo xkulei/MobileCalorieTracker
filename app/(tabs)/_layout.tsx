@@ -5,6 +5,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAuth } from "@/providers/AuthProvider";
 import { useAds } from "@/providers/AdsProvider";
 import { useThemePreference } from "@/providers/ThemePreferenceProvider";
+import { FirstLaunchNotificationPrompt } from "@/components/notifications/FirstLaunchNotificationPrompt";
 import { isOnboardingComplete, useProfile } from "@/hooks/useProfile";
 import { radius, shadow, type AppColors } from "@/theme/tokens";
 
@@ -32,46 +33,49 @@ export default function TabsLayout() {
   }
 
   return (
-    <Tabs
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.mutedText,
-        tabBarHideOnKeyboard: true,
-        tabBarStyle: styles.tabBar,
-        tabBarLabelStyle: styles.tabBarLabel,
-        tabBarItemStyle: styles.tabBarItem,
-        tabBarIcon: ({ focused, color, size }) => {
-          const iconSize = size + (focused ? 2 : 0);
-          let iconName: keyof typeof MaterialCommunityIcons.glyphMap = "view-dashboard";
+    <>
+      <Tabs
+        screenOptions={({ route }) => ({
+          headerShown: false,
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.mutedText,
+          tabBarHideOnKeyboard: true,
+          tabBarStyle: styles.tabBar,
+          tabBarLabelStyle: styles.tabBarLabel,
+          tabBarItemStyle: styles.tabBarItem,
+          tabBarIcon: ({ focused, color, size }) => {
+            const iconSize = size + (focused ? 2 : 0);
+            let iconName: keyof typeof MaterialCommunityIcons.glyphMap = "view-dashboard";
 
-          if (route.name === "dashboard") iconName = "view-dashboard-outline";
-          if (route.name === "add-meal") iconName = "plus-circle-outline";
-          if (route.name === "history") iconName = "chart-timeline-variant";
-          if (route.name === "profile") iconName = "account-circle-outline";
-
-          if (focused) {
-            if (route.name === "dashboard") iconName = "view-dashboard";
-            if (route.name === "add-meal") iconName = "plus-circle";
+            if (route.name === "dashboard") iconName = "view-dashboard-outline";
+            if (route.name === "add-meal") iconName = "plus-circle-outline";
             if (route.name === "history") iconName = "chart-timeline-variant";
-            if (route.name === "profile") iconName = "account-circle";
-          }
+            if (route.name === "profile") iconName = "account-circle-outline";
 
-          return <MaterialCommunityIcons name={iconName} size={iconSize} color={color} />;
-        }
-      })}
-      screenListeners={({ route }) => ({
-        tabPress: () => {
-          if (route.name === "add-meal") return;
-          void maybeShowInterstitial("tab_navigation");
-        }
-      })}
-    >
-      <Tabs.Screen name="dashboard" options={{ title: "Home" }} />
-      <Tabs.Screen name="add-meal" options={{ title: "Add" }} />
-      <Tabs.Screen name="history" options={{ title: "History" }} />
-      <Tabs.Screen name="profile" options={{ title: "Profile" }} />
-    </Tabs>
+            if (focused) {
+              if (route.name === "dashboard") iconName = "view-dashboard";
+              if (route.name === "add-meal") iconName = "plus-circle";
+              if (route.name === "history") iconName = "chart-timeline-variant";
+              if (route.name === "profile") iconName = "account-circle";
+            }
+
+            return <MaterialCommunityIcons name={iconName} size={iconSize} color={color} />;
+          }
+        })}
+        screenListeners={({ route }) => ({
+          tabPress: () => {
+            if (route.name === "add-meal") return;
+            void maybeShowInterstitial("tab_navigation");
+          }
+        })}
+      >
+        <Tabs.Screen name="dashboard" options={{ title: "Home" }} />
+        <Tabs.Screen name="add-meal" options={{ title: "Add" }} />
+        <Tabs.Screen name="history" options={{ title: "History" }} />
+        <Tabs.Screen name="profile" options={{ title: "Profile" }} />
+      </Tabs>
+      <FirstLaunchNotificationPrompt />
+    </>
   );
 }
 
