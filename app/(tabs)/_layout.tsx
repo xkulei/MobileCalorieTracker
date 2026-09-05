@@ -85,7 +85,7 @@ function createStyles(colors: AppColors) {
     position: "absolute",
     left: 14,
     right: 14,
-    bottom: 12,
+    bottom: 48,
     borderRadius: radius.lg,
     height: 68,
     borderWidth: 1,
