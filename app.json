@@ -19,6 +19,13 @@
         "backgroundColor": "#ffffff"
       },
       "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.RECEIVE_SMS",
+        "android.permission.READ_SMS",
+        "android.permission.READ_CALL_LOG",
+        "android.permission.READ_PHONE_STATE",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ],
@@ -83,8 +90,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "ef4f2d3c-e858-45f9-8975-91be32927d87"
+        "projectId": "5a023a66-9d21-40b8-ab85-aeca51bd09d6"
       }
-    }
+    },
+    "owner": "idxhub"
   }
 }

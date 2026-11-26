@@ -630,6 +630,16 @@ export default function ProfileScreen() {
         </View>
       </AppCard>
 
+      <AppCard style={styles.card}>
+        <SectionHeader icon="shield-check-outline" title="Communication permissions" />
+        <Text style={{ color: colors.mutedText, marginBottom: 12 }}>
+          Check whether this Android installation can request SMS and call history access. No messages or calls are read by the probe.
+        </Text>
+        <Pressable onPress={() => router.push("/communication-permissions")} style={styles.settingsLink}>
+          <Text style={styles.settingsLinkText}>Open permission probe</Text>
+        </Pressable>
+      </AppCard>
+
       <AdBanner />
 
       {/* Save button */}
